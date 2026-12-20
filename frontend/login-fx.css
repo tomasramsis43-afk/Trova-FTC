@@ -86,7 +86,7 @@ body.dark-theme .lfx-spot {
 @keyframes lfxRise { from { opacity: 0; transform: translateY(14px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes lfxLogoIn { from { opacity: 0; transform: scale(.4) rotate(-120deg); } to { opacity: 1; transform: none; } }
 
-/* لوجو حي: يطفو ويميل ناحية الماوس + حلقة نبض */
+/* لوجو حي: يطفو ويميل ناحية الماوس + حلقة متوهجة */
 .login-logo-panel { position: relative; }
 .login-logo-panel .lfx-logo-wrap {
   position: relative; display: inline-flex; align-items: center; justify-content: center;

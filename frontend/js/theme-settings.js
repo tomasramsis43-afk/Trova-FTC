@@ -710,7 +710,7 @@ function applyTheme(isDark){
     : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>';
 }
 /* الثيمات المتعددة أُلغيت نهائياً — الواجهة الآن تستخدم هوية بصرية واحدة موحّدة
-   "نبض" (Nabd) مع وضع ليلي/نهاري حقيقي لنفس الهوية فقط.
+   مع وضع ليلي/نهاري حقيقي لنفس الهوية فقط.
    الدالتان التاليتان أُبقيتا بلا تأثير (no-op) حتى لا ينكسر أي استدعاء قديم لهما
    في باقي الكود؛ التبديل الفعلي بين الفاتح/الداكن يتم فقط عبر applyTheme(). */
 function applyColorScheme(scheme){

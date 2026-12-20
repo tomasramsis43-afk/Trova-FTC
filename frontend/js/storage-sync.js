@@ -708,7 +708,7 @@ function showAppLoadingOverlay(){
     _appLoadingOverlay.id = 'app-loading-overlay';
     _appLoadingOverlay.style.cssText = 'position:fixed;inset:0;z-index:999990;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;direction:rtl;';
     const spinner = document.createElement('div');
-    spinner.className = 'nabd-boot-spinner';
+    spinner.className = 'app-boot-spinner';
     const label = document.createElement('div');
     label.style.cssText = 'font-size:15px;opacity:.9;';
     label.textContent = 'جاري تحميل البيانات...';

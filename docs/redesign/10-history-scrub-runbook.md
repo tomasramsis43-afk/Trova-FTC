@@ -1,7 +1,7 @@
 # Runbook: تطهير تاريخ Git من بيانات العملاء الحقيقية
 
 > ✅ **حالة التنفيذ**: نُفِّذ الخيار الموصى به (مستودع جديد) في أغسطس 2026.
-> المستودع النظيف الرسمي: `tomasramsis43-afk/nabd`. النسخة الاحتياطية الكاملة بالتاريخ
+> المستودع النظيف الرسمي: `tomasramsis43-afk/Trova-FTC`. النسخة الاحتياطية الكاملة بالتاريخ
 > القديم: `Documents\ftc2-history-backup.bundle` (احتفظ بها مشفرة أو احذفها بعد الاستقرار).
 > التنفيذ استخدم `git replace --graft 72e6615 + git filter-branch` لعدم توفر Python،
 > وفرع `feature/online-payments` القديم لم يُنقل عمداً (تاريخه يحمل نفس التلوث).
@@ -29,21 +29,21 @@ GitHub خلف الكواليس بعد أي rewrite داخلي:
    ```powershell
    git bundle create "$env:USERPROFILE\Desktop\ftc2-history-backup.bundle" --all
    ```
-2. إنشاء مستودع جديد فارغ على GitHub باسم جديد مؤقتاً (مثلاً `nabd`) **دون** README تلقائي.
+2. إنشاء مستودع جديد فارغ على GitHub باسم جديد مؤقتاً (مثلاً `ftc2-clean`) **دون** README تلقائي.
 3. زرع الجذر عند لجنة التنظيف وحذف كل ما قبلها من التاريخ المحلي:
    ```powershell
    pip install git-filter-repo
    git replace --graft 72e6615          # يجعل Phase 0 جذراً بلا آباء
    git filter-repo --force              # يخبّر الاستبدال ويعيد كتابة الهواشات
    # filter-repo يحذف remote احتياطياً — أعِده نحو المستودع الجديد:
-   git remote add origin https://github.com/<account>/nabd.git
+   git remote add origin https://github.com/<account>/ftc2-clean.git
    git push -u origin main --tags
    ```
 4. تحديث المستودع المصدر في Render للمستودع الجديد (أو أبقِ نفس اسم المستودع: أنشئ
-   `nabd` ثم احذف القديم ثم أعد تسمية `nabd` إلى `FTC2`).
+   `ftc2-clean` ثم احذف القديم ثم أعد تسمية `ftc2-clean` إلى `FTC2`).
 5. تحقق نهائي على النسخة المستنسخة الجديدة:
    ```powershell
-   git clone https://github.com/<account>/nabd.git ..\nabd-check
+   git clone https://github.com/<account>/ftc2-clean.git ..\ftc2-clean-check
    # ثم مسح كل الالتزامات:
    git rev-list --all -- frontend/app.html | ForEach-Object {
      $c = git show "$_:frontend/app.html" 2>$null | Out-String
