@@ -286,11 +286,11 @@ test('S19: كل كتابة SSE تراقب backpressure وتطرد المستهل
   assert.ok(/writableEnded\s*\|\|\s*c\.res\.destroyed|res\.writableEnded\s*\|\|\s*res\.destroyed/.test(w),
     'writeTo لا يكشف الوصلات الميتة (تنظيف الذاكرة)');
   assert.ok(/slowHits/.test(w) && /destroy\(\)/.test(w), 'لا طرد للمستهلك البطيء (نمو ذاكرة بلا سقف)');
-  // البث والنبضةboth يمران عبر writeTo (لا كتابة مباشرة متجاهلة للضغط)
+  // البث وإشارة الحياة كلاهما يمران عبر writeTo (لا كتابة مباشرة متجاهلة للضغط)
   const b = fnBody(sse, 'function broadcastRecordChanged(');
   assert.ok(/writeTo\(/.test(b) && !/c\.res\.write\(/.test(b), 'البث يتجاوز writeTo');
   const ping = sse.slice(sse.indexOf('setInterval'));
-  assert.ok(/writeTo\(/.test(ping) && !/c\.res\.write\(/.test(ping), 'نبضة الحياة تتجاوز writeTo');
+  assert.ok(/writeTo\(/.test(ping) && !/c\.res\.write\(/.test(ping), 'إشارة الحياة تتجاوز writeTo');
 });
 
 test('S20: الطرد من القائمة يبقى متناسقاً مع قائمة الاتصال', () => {

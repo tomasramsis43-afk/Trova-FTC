@@ -40,7 +40,7 @@
     glare.setAttribute('aria-hidden', 'true');
     card.appendChild(glare);
   }
-  // لفّ اللوجو بحاوية تتحرك وتنبض
+  // لفّ اللوجو بحاوية تتحرك وتتوهج
   const logoImg = screen.querySelector('.login-logo-panel img');
   let logoWrap = null;
   if (logoImg && !logoImg.parentElement.classList.contains('lfx-logo-wrap')) {

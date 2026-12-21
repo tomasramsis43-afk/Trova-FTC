@@ -1,5 +1,5 @@
 /* ============================================================================
-   FTC2 — نبض (NABD) DESIGN SYSTEM (هوية بصرية جديدة كليًا — نفس المحددات/الكلاسات
+   FTC2 — DESIGN SYSTEM (هوية بصرية جديدة كليًا — نفس المحددات/الكلاسات
    الأصلية، قيم فقط أُعيد بناؤها حتى لا يتأثر أي كود جافاسكربت). هوية حديثة راقية:
    إندجو داكن عميق + كهرماني دافئ (أساسي) + فيروزي/تركواز (ثانوي وحالات إيجابية) +
    مرجاني (تنبيهات ومتأخرات). خط Cairo الثقيل للعناوين، IBM Plex Sans Arabic للنصوص،
@@ -9,7 +9,7 @@
 /* Material Symbols محذوف: التطبيق يستخدم SVG inline فقط، لا يحتاج تحميل 80KB خط أيقونات */
 /* Cairo/Tajawal/IBM محملة عبر <link> في app.html مع preconnect — لا نكرر التحميل هنا */
 
-/* ============= نبض DS TOKENS v1 — Light (فاتح) =============
+/* ============= FTC2 DS TOKENS v1 — Light (فاتح) =============
    الأسماء الكانونية (--brand-*, --text-primary, --warning...) هي المرجع الجديد.
    الأسماء القديمة (--navy, --gold, --teal...) أصبحت أسماءً مستعارة (aliases)
    تشير إلى الكانونية حفاظاً على توافق كل الكود القائم — لا تستخدمها في كود جديد.
@@ -26,7 +26,7 @@
   --brand-secondary-bright: #63dccf; /* Teal 400 */
   --brand-secondary-soft: #7fe4da; /* Teal 300 */
 
-  /* ── الأسطح والخلفيات (كانفس نبض الفاتح) ── */
+  /* ── الأسطح والخلفيات (الكانفس الفاتح) ── */
   --bg: #f3f4f8;
   --surface: rgba(255, 255, 255, 0.85);
   --surface-solid: #ffffff;
@@ -38,7 +38,7 @@
   --text-primary: #0f172a;
   --text-secondary: #64748b;
 
-  /* ── الدلالية (Semantic) — متوافقة مع لوحة نبض ── */
+  /* ── الدلالية (Semantic) — متوافقة مع لوحة الألوان ── */
   --success: #047857;
   --warning: #b45309;
   --danger: #be123c;
@@ -69,7 +69,7 @@
   --shadow-lg: 0 20px 48px -14px rgba(15, 23, 42, 0.18);
   --shadow-brand: 0 12px 28px -14px rgba(255, 106, 71, 0.35);
 
-  /* ── الخطوط — Cairo موحّد لكل النصوص (يطابق هوية نبض)، IBM Plex Mono للأرقام ── */
+  /* ── الخطوط — Cairo موحّد لكل النصوص (يطابق الهوية البصرية)، IBM Plex Mono للأرقام ── */
   --font-display: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
   --font-heading: 'Cairo', 'Tajawal', sans-serif;
   --font-mono: 'IBM Plex Mono', 'JetBrains Mono', monospace;
@@ -111,7 +111,7 @@
   color-scheme: light;
 }
 
-/* ============= نبض DS TOKENS v1 — Dark (داكن) ============= */
+/* ============= FTC2 DS TOKENS v1 — Dark (داكن) ============= */
 body.dark-theme {
   /* ── الهوية (Brand) — نَبْض: كهرماني أفتح قليلًا للوضوح على الكانفس الداكن ── */
   --brand-primary: #ff7f5c; /* Ember 500 */
@@ -123,7 +123,7 @@ body.dark-theme {
   --brand-secondary-bright: #7fe4da; /* Teal 300 */
   --brand-secondary-soft: #7fe4da;
 
-  /* ── الأسطح والخلفيات (كانفس نبض الداكن #0B0D12) ── */
+  /* ── الأسطح والخلفيات (الكانفس الداكن #0B0D12) ── */
   --bg: #0b0d12;
   --surface: rgba(23, 27, 36, 0.85);
   --surface-solid: #171b24;
@@ -185,7 +185,7 @@ body.dark-theme {
 }
 
 /* ════ ملاحظة: ألوان أيقونات الـ sidebar ثابتة حسب الفئة (انظر قسم "ألوان الأيقونات حسب الفئة")
-   ولا تُستبدل هنا في الوضع الداكن — نفس اللون في الفاتح والداكن يطابق هوية نبض ════ */
+   ولا تُستبدل هنا في الوضع الداكن — نفس اللون في الفاتح والداكن يطابق الهوية البصرية ════ */
 
 body.dark-theme select,
 body.dark-theme input,
@@ -615,7 +615,7 @@ header.top p {
   min-width: 0;
 }
 
-/* ============= NAVIGATION (الشريط الجانبي 240px — نبض) ============= */
+/* ============= NAVIGATION (الشريط الجانبي 240px) ============= */
 nav.tabs {
   flex: none;
   width: 240px;
@@ -783,7 +783,7 @@ nav.tabs button[data-view] svg {
   pointer-events: none;
 }
 
-/* Hover effect: scale فقط — لون الأيقونة يفضل ثابت حسب فئتها (زي نبض) */
+/* Hover effect: scale فقط — لون الأيقونة يفضل ثابت حسب فئتها */
 nav.tabs button[data-view]:not(.active):hover svg {
   transform: scale(1.08);
 }
@@ -793,7 +793,7 @@ nav.tabs button[data-view].active svg {
   transform: scale(1.04);
 }
 
-/* ============= ألوان الأيقونات حسب الفئة (يطابق نبض: كل قسم بلون مميز) =============
+/* ============= ألوان الأيقونات حسب الفئة (كل قسم بلون مميز) =============
    ثابتة في كل الحالات (افتراضي/hover/active) — القسم البصري بيتغير بالخلفية فقط. */
 nav.tabs button[data-view="dashboard"] svg,
 nav.tabs button[data-view="clients"] svg,
@@ -1597,38 +1597,38 @@ section.view.active {
   box-shadow: 0 8px 26px -6px color-mix(in srgb, var(--navy) 65%, transparent);
 }
 
-/* شعار "نبض" — حلقة conic-gradient دوّارة بين الكهرماني والفيروزي، توقيع الهوية الجديدة */
-.nabd-logo-ring {
+/* الشعار — حلقة conic-gradient دوّارة بين الكهرماني والفيروزي، توقيع الهوية الجديدة */
+.brand-logo-ring {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   padding: 3px;
-  background: conic-gradient(from var(--nabd-angle, 0deg), var(--navy), var(--gold), var(--red), var(--navy));
-  animation: nabdSpin 6s linear infinite;
+  background: conic-gradient(from var(--brand-ring-angle, 0deg), var(--navy), var(--gold), var(--red), var(--navy));
+  animation: brandRingSpin 6s linear infinite;
 }
 
-.nabd-logo-ring > img,
-.nabd-logo-ring > svg {
+.brand-logo-ring > img,
+.brand-logo-ring > svg {
   border-radius: 50%;
   background: var(--surface-solid);
   display: block;
 }
 
-@property --nabd-angle {
+@property --brand-ring-angle {
   syntax: '<angle>';
   initial-value: 0deg;
   inherits: false;
 }
 
-@keyframes nabdSpin {
-  from { --nabd-angle: 0deg; }
-  to { --nabd-angle: 360deg; }
+@keyframes brandRingSpin {
+  from { --brand-ring-angle: 0deg; }
+  to { --brand-ring-angle: 360deg; }
 }
 
 /* سباركلاين مصغّرة داخل بطاقات الإحصائيات */
-.nabd-sparkline {
+.brand-sparkline {
   display: block;
   width: 100%;
   height: 32px;
@@ -1636,7 +1636,7 @@ section.view.active {
   opacity: 0.9;
 }
 
-.nabd-sparkline path.nabd-spark-line {
+.brand-sparkline path.brand-spark-line {
   fill: none;
   stroke: var(--gold);
   stroke-width: 1.6;
@@ -1644,7 +1644,7 @@ section.view.active {
   stroke-linejoin: round;
 }
 
-.nabd-sparkline path.nabd-spark-fill {
+.brand-sparkline path.brand-spark-fill {
   fill: color-mix(in srgb, var(--gold) 18%, transparent);
   stroke: none;
 }
@@ -1782,7 +1782,7 @@ section.view.active {
   opacity: 0.55;
 }
 
-/* ============= قائمة "إجراءات أخرى" المنسدلة (نبض) — تُستخدم في كل شاشات
+/* ============= قائمة "إجراءات أخرى" المنسدلة — تُستخدم في كل شاشات
    البرنامج لتجميع الأزرار الثانوية (استيراد/تصدير/حذف جدول) بدل ازدحام الشريط ============= */
 .overflow-wrap {
   position: relative;
@@ -2133,7 +2133,7 @@ tbody tr:hover {
 }
 
 /* بادجات الحالة (طريقة الدفع/المتبقي/الحقيبة وأي خانة مشابهة) — شكل حبة دواء مستدير
-   نظيف مطابق لهوية نبض (بدون ميلان أو حواف حادة تحاكي "ختم ورقي" قديم)، بألوان دلالية
+   نظيف مطابق للهوية البصرية (بدون ميلان أو حواف حادة تحاكي "ختم ورقي" قديم)، بألوان دلالية
    واضحة: كهرماني للمعلّق/المتبقي، فيروزي للمدفوع/المكتمل، ورمادي محايد لطريقة الدفع. */
 .stamp {
   display: inline-flex;
@@ -3783,8 +3783,8 @@ input[type="checkbox"]:checked::after {
 }
 
 /* ============================================================================
-   نبض PRO — طبقة لمسات بريميم إضافية (عمق، زجاجية، لمعان، حركة ناعمة).
-   تُبنى فوق نفس متغيرات ونظام نبض الحالي، ولا تغيّر أي كلاس أو سلوك جافاسكربت،
+   FTC2 PRO — طبقة لمسات بريميم إضافية (عمق، زجاجية، لمعان، حركة ناعمة).
+   تُبنى فوق نفس متغيرات ونظام التصميم الحالي، ولا تغيّر أي كلاس أو سلوك جافاسكربت،
    فقط تُنقّح المظهر البصري لعناصر موجودة بالفعل (كروت، لوحات، أزرار، القائمة
    الجانبية، الجداول، البادجز، المودالز).
    ============================================================================ */
@@ -3921,10 +3921,10 @@ thead th.sortable:hover {
 
 /* ---------- بطاقة تسجيل الدخول: توهج نابض هادئ حول الختم ---------- */
 .login-box .seal {
-  animation: nabdSealPulse 3.4s ease-in-out infinite;
+  animation: brandSealPulse 3.4s ease-in-out infinite;
 }
 
-@keyframes nabdSealPulse {
+@keyframes brandSealPulse {
   0%, 100% { box-shadow: 0 0 0 3px rgba(255, 106, 71, 0.15), 0 0 24px rgba(255, 106, 71, 0.25); }
   50% { box-shadow: 0 0 0 5px rgba(255, 106, 71, 0.2), 0 0 34px rgba(255, 106, 71, 0.4); }
 }
@@ -4141,13 +4141,13 @@ tbody tr {
   padding: 14px 12px;
 }
 
-/* شاشة تحميل التطبيق العامة (Boot / بعد تسجيل الدخول) بهوية نبض */
+/* شاشة تحميل التطبيق العامة (Boot / بعد تسجيل الدخول) بالهوية البصرية */
 #app-loading-overlay {
   background: var(--bg) !important;
   color: var(--text) !important;
 }
 
-.nabd-boot-spinner {
+.app-boot-spinner {
   width: 44px;
   height: 44px;
   border-radius: 50%;
@@ -4321,7 +4321,7 @@ tbody tr {
 }
 
 /* ============================================================
-   نبض — Phase 2: App Shell & Navigation & Command Center
+   FTC2 — Phase 2: App Shell & Navigation & Command Center
    (يُضاف في نهاية الملف عمداً ليتغلب على قواعد الأساس بنفس الخصوصية)
    ============================================================ */
 
@@ -4520,7 +4520,7 @@ body.dark-theme .gsr-cmd-icon {
 .gsr-kbd-sep { width: 1px; height: 12px; background: var(--border); display: inline-block; }
 
 /* ============================================================
-   نبض — Phase 3: Cockpit Pulse (تدفق يومي / سجل نشاط / إجراءات)
+   FTC2 — Phase 3: Cockpit (تدفق يومي / سجل نشاط / إجراءات)
    ============================================================ */
 .pulse-grid {
   display: grid;
@@ -4658,7 +4658,7 @@ body.dark-theme .gsr-cmd-icon {
 .qa-btn:hover { border-style: solid; border-color: color-mix(in srgb, var(--gold) 45%, transparent); }
 
 /* ============================================================
-   نبض — Phase 4a: Customer Workspace (ملف العميل - درج جانبي)
+   FTC2 — Phase 4a: Customer Workspace (ملف العميل - درج جانبي)
    ============================================================ */
 .cw-overlay { justify-content: flex-end; padding: 0; }
 .drawer {
@@ -4814,7 +4814,7 @@ body.dark-theme .gsr-cmd-icon {
 }
 
 /* ============================================================
-   نبض — Phase 4c: مؤشر التوازن الحي في محرر القيود
+   FTC2 — Phase 4c: مؤشر التوازن الحي في محرر القيود
    ============================================================ */
 .de-balance {
   display: flex;
@@ -4860,7 +4860,7 @@ body.dark-theme .gsr-cmd-icon {
 .de-pill.muted { background: color-mix(in srgb, var(--text-muted) 14%, transparent); color: var(--text-muted); }
 
 /* ============================================================
-   نبض — Phase 4d: معاينة مستند الشراء الحية (Document Workspace)
+   FTC2 — Phase 4d: معاينة مستند الشراء الحية (Document Workspace)
    ============================================================ */
 .pu-doc-preview { margin-bottom: 12px; }
 .doc-paper {
@@ -4930,7 +4930,7 @@ body.dark-theme .doc-paper { background: #201a10; color: #f3ead8; }
 }
 
 /* ============================================================
-   نبض — Phase 4e: Report Studio (معرض بطاقات التقارير)
+   FTC2 — Phase 4e: Report Studio (معرض بطاقات التقارير)
    ============================================================ */
 .studio-grid {
   display: grid;
@@ -4981,7 +4981,7 @@ body.dark-theme .studio-ico { color: var(--brand-primary-bright); }
 .studio-actions { display: flex; gap: 6px; margin-top: auto; padding-top: 8px; }
 
 /* ============================================================
-   نبض — Phase 5: Grid Enhancements (أعمدة/عروض محفوظة/سياق)
+   FTC2 — Phase 5: Grid Enhancements (أعمدة/عروض محفوظة/سياق)
    ============================================================ */
 .grid-toolbar {
   display: flex;
@@ -5087,7 +5087,7 @@ body.dark-theme .studio-ico { color: var(--brand-primary-bright); }
 #view-clients table.clients-grid.hide-col-15 > tbody td:nth-child(15) { display: none; }
 
 /* ============================================================
-   نبض — Phase 6: Motion Pass (احترام reduced-motion)
+   FTC2 — Phase 6: Motion Pass (احترام reduced-motion)
    ============================================================ */
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -1,5 +1,5 @@
 /* ============================================================
-   نبض Shell — طبقة الهيكل العام (App Shell Layer)
+   FTC2 Shell — طبقة الهيكل العام (App Shell Layer)
    ------------------------------------------------------------
    مسؤوليات هذه الطبقة فقط (لا تلمس أي منطق أعمال):
    1) وضع Rail افتراضي لأول تجربة (قبل تحميل theme-settings الذي يقرأ التفضيل)
@@ -139,14 +139,14 @@ document.addEventListener('keydown', function (e) {
   }
   function patchRolePermissionsHook() {
     // نلفّ الدالة الأصلية لنضيف تنظيف المجموعات بعد كل تطبيق صلاحيات (دون تغيير ملفها)
-    if (typeof window.applyRolePermissions === 'function' && !window.__nabdRpPatched) {
+    if (typeof window.applyRolePermissions === 'function' && !window.__rolePermsPatched) {
       var orig = window.applyRolePermissions;
       window.applyRolePermissions = function () {
         var r = orig.apply(this, arguments);
         requestAnimationFrame(hideEmptyNavGroups);
         return r;
       };
-      window.__nabdRpPatched = true;
+      window.__rolePermsPatched = true;
     }
     hideEmptyNavGroups();
   }

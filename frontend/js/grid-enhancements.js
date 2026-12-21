@@ -1,5 +1,5 @@
 /* ============================================================
-   نبض — Grid Enhancements (Phase 5)
+   FTC2 — Grid Enhancements (Phase 5)
    ------------------------------------------------------------
    ترقيات شبكة فوق البنية القائمة دون لمس منطق الجداول:
      1) إظهار/إخفاء أعمدة جدول العملاء (محفوظ محلياً)
@@ -42,7 +42,7 @@
     { idx: 14, label: 'الحقيبة' },
     { idx: 15, label: 'قناة الدفع' }
   ];
-  const COLS_KEY = 'nabd-grid-clients-hidden';
+  const COLS_KEY = 'ftc-grid-clients-hidden';
   let hiddenCols = [];
   try { hiddenCols = JSON.parse(localStorage.getItem(COLS_KEY) || '[]'); } catch(e) { hiddenCols = []; }
   hiddenCols = hiddenCols.filter(n => CLIENT_COLS.some(c => c.idx === n));
@@ -107,7 +107,7 @@
     const VIEW_FIELDS = ['search','filter-course','filter-nat','filter-status','filter-company',
       'filter-invoice','filter-coursenum','filter-refnum','cl-date-from','cl-date-to',
       'cl-paid-min','cl-paid-max','filter-bag-source'];
-    const VIEWS_KEY = 'nabd-saved-views-clients';
+    const VIEWS_KEY = 'ftc-saved-views-clients';
 
     const loadViews = () => {
       try { return JSON.parse(localStorage.getItem(VIEWS_KEY) || '[]'); } catch(e){ return []; }

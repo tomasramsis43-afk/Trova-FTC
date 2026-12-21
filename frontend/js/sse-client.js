@@ -36,7 +36,7 @@ function _scheduleReconnect(){
 }
 
 // حلقة قراءة تيار SSE عبر fetch: تُصدِّر الترويسة القياسية Authorization وتفكّ كتل الأحداث المفصولة
-// بـ "\n\n" (كل كتلة: سطور، منها النوع `event: record-changed` وبيانات `data:` ونبضات القلب `: ping`
+// بـ "\n\n" (كل كتلة: سطور، منها النوع `event: record-changed` وبيانات `data:` وإشارات الحياة `: ping`
 // التي نتجاهلها). عند انتهاء أو انقطاع التيار نُجدوِل إعادة الاتصال بفاصل متنامٍ ما لم يكن إغلاقاً
 // متعمداً (disconnectRealtimeEvents عرّضنا AbortController للإلغاء).
 async function _openSseStream(){

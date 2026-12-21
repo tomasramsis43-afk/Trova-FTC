@@ -27,7 +27,7 @@
 
 ## المرحلة 2 — App Shell + Navigation (أسبوع 3)
 
-1. Header جديد: هوية نبض SVG، الفترة المالية، حالة الاتصال SSE الحقيقية، قائمة مستخدم
+1. Header جديد: شعار SVG، الفترة المالية، حالة الاتصال SSE الحقيقية، قائمة مستخدم
 2. Rail أيقوني 64px بدل sidebar 260px + Drawer للدوامات الثلاث
 3. Contextual tabs داخل كل دومين — فوق dispatch table القائم دون تغييره
 4. Command Center v1 (Ctrl+K): بحث محلي مصنف + أوامر أساسية
@@ -36,7 +36,7 @@
 
 ## المرحلة 3 — Financial Cockpit (أسبوع 4)
 
-1. Financial Pulse (Net Position + مقارنة)
+1. Financial Overview (Net Position + مقارنة)
 2. Money Flow visualization من vaultTx
 3. Activity Stream من auditLog
 4. Alerts مجمّعة من القواعد الحالية
@@ -80,6 +80,6 @@
 
 - **Product**: كل شاشة تصلح لعرض تجاري
 - **UX**: مهمة شائعة = ≤3 نقرات، والبحث يصل كل شيء
-- **Visual**: هوية نبض مميزة لا تُخلط بأي منتج آخر
+- **Visual**: هوية بصرية مميزة لا تُخلط بأي منتج آخر
 - **Technical**: صفر انحدار في التدفقات المحاسبية، أداء لا يتراجع
 - **Business**: قابل للبيع لمراكز تدريب متعددة بأدوار وفريق

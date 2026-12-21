@@ -1,4 +1,4 @@
-# FTC2 Design System Proposal — مقترح نظام التصميم "نبض DS"
+# FTC2 Design System Proposal — مقترح نظام التصميم "FTC2 DS"
 
 > مبدأ أساسي: إعادة تسمية وتنظيم فوق البنية القائمة — **بدون كسر أي selector يعتمد عليه JS الحالي**.
 
