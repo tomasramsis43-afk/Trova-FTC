@@ -7,7 +7,7 @@
    ============================================================ */
 (function(){
   'use strict';
-  const FLAG = 'nabd-onboarded';
+  const FLAG = 'ftc-onboarded';
   let step = 0;
   let shown = false;
 
