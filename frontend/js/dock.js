@@ -61,7 +61,7 @@
     });
     slot.style.display = 'none';
     // حد أقصى للعرض حتى يبقى الشريط مدمجاً على الشاشات الكبيرة
-    var max = Math.min(760, document.documentElement.clientWidth - 24);
+    var max = Math.min(600, document.documentElement.clientWidth - 24);
     if(inner.offsetWidth <= max) return;
     slot.style.display = '';
     for(var i = items.length - 1; i >= 0 && inner.offsetWidth > max; i--){
