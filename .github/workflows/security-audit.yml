@@ -33,7 +33,7 @@ jobs:
           node-version: '20'
       - name: npm audit server (moderate+)
         run: |
-          npx --yes audit-ci --moderate \
+          npx --yes audit-ci@7 --moderate \
             --allowlist GHSA-gh4j-gqv2-49f6
   npm-audit-desktop:
     runs-on: ubuntu-latest
@@ -46,4 +46,4 @@ jobs:
         with:
           node-version: '20'
       - name: npm audit desktop (moderate+)
-        run: npx --yes audit-ci --moderate
+        run: npx --yes audit-ci@7 --moderate
