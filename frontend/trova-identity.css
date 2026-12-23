@@ -408,8 +408,8 @@ body.dark-theme .login-logo-panel img.trova-mark { content: url('assets/img/trov
   body.has-fdock nav.tabs { display: none !important; }
 }
 .fdock-inner {
-  pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 2px;
-  padding: 0 10px; max-width: calc(100vw - 24px);
+  pointer-events: auto; display: flex; justify-content: center; align-items: stretch; gap: 2px;
+  padding: 0 10px; flex: none;
   border-radius: 18px; background: var(--glass-strong); border: 1px solid var(--glass-line);
   box-shadow: 0 24px 60px -20px rgba(16, 24, 40, .35), 0 0 0 1px var(--glass-edge);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
@@ -417,7 +417,7 @@ body.dark-theme .login-logo-panel img.trova-mark { content: url('assets/img/trov
 .fdock-tools { display: flex; align-items: stretch; margin-inline-start: 6px; padding-inline-start: 6px; border-inline-start: 1px solid var(--border); }
 .fdock-btn {
   position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px;
-  width: 78px; min-height: 76px; padding: 16px 3px 8px; border: 0; background: transparent;
+  flex: none; width: 78px; min-height: 76px; padding: 16px 3px 8px; border: 0; background: transparent;
   color: var(--sidebar-text-muted); font: inherit; cursor: pointer; transition: background-color .15s, color .15s;
 }
 .fdock-btn svg { width: 23px; height: 23px; flex: none; }
@@ -430,6 +430,20 @@ body.dark-theme .login-logo-panel img.trova-mark { content: url('assets/img/trov
   width: 36px; height: 4px; border-radius: 0 0 5px 5px; background: var(--brand-primary);
 }
 .fdock-btn:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: -3px; border-radius: 12px; }
+/* قائمة «المزيد» */
+.fdock-slot { position: relative; display: flex; }
+.fdock-pop {
+  position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); min-width: 230px; max-height: 65vh; overflow-y: auto; padding: 6px;
+  border-radius: 16px; background: var(--glass-strong); border: 1px solid var(--glass-line);
+  box-shadow: 0 24px 60px -20px rgba(16, 24, 40, .35), 0 0 0 1px var(--glass-edge);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.fdock-pop[hidden] { display: none; }
+.fdock-pop .fdock-pop-item { flex-direction: row; justify-content: flex-start; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 12px; border-radius: 10px; color: var(--text-primary); }
+.fdock-pop .fdock-pop-item svg { width: 20px; height: 20px; }
+.fdock-pop .fdock-pop-item .fdock-label { font-size: 13px; white-space: nowrap; }
+.fdock-pop .fdock-pop-item[aria-current='page'] { background: var(--sidebar-active-bg); color: var(--sidebar-active-text); }
+.fdock-pop .fdock-pop-item[aria-current='page']::before { display: none; }
 /* الإعدادات والمظهر أيقونات فقط: الاسم تلميح فوق الأيقونة عند المرور أو التنقل بالكيبورد */
 .fdock-util { width: 46px; justify-content: center; padding: 0; }
 .fdock-util > .fdock-label {

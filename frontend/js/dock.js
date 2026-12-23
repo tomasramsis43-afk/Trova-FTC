@@ -4,6 +4,7 @@
 (function(){
   'use strict';
   var nav = null, dock = null, pairs = [];
+  var inner = null, slot = null, pop = null, moreBtn = null, items = [];
 
   function viewButtons(){ return Array.prototype.slice.call(nav.querySelectorAll('button[data-view]')); }
   function labelOf(b){ var s = b.querySelector('span'); return s ? s.textContent.trim() : (b.getAttribute('title') || b.dataset.view); }
@@ -19,9 +20,56 @@
     lbl.className = 'fdock-label';
     lbl.textContent = labelOf(src);
     btn.appendChild(lbl);
-    btn.addEventListener('click', function(){ src.click(); });
+    btn.addEventListener('click', function(){ closePop(); src.click(); });
     pairs.push({ src: src, btn: btn });
     return btn;
+  }
+
+  function closePop(){ if(pop){ pop.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); } }
+
+  function buildMore(){
+    slot = document.createElement('div');
+    slot.className = 'fdock-slot';
+    pop = document.createElement('div');
+    pop.className = 'fdock-pop';
+    pop.hidden = true;
+    pop.setAttribute('role', 'menu');
+    moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'fdock-btn';
+    moreBtn.setAttribute('aria-haspopup', 'menu');
+    moreBtn.setAttribute('aria-expanded', 'false');
+    moreBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg><span class="fdock-label">المزيد</span>';
+    moreBtn.addEventListener('click', function(e){
+      e.stopPropagation();
+      var open = pop.hidden;
+      pop.hidden = !open;
+      moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    slot.appendChild(pop);
+    slot.appendChild(moreBtn);
+    inner.appendChild(slot);
+  }
+
+  // صف واحد دائماً: ما لا يتسع له عرض الشاشة ينتقل (من الآخر) إلى قائمة «المزيد»
+  function fit(){
+    closePop();
+    items.forEach(function(b){
+      b.classList.remove('fdock-pop-item');
+      b.removeAttribute('role');
+      inner.insertBefore(b, slot);
+    });
+    slot.style.display = 'none';
+    var max = document.documentElement.clientWidth - 24;
+    if(inner.offsetWidth <= max) return;
+    slot.style.display = '';
+    for(var i = items.length - 1; i >= 0 && inner.offsetWidth > max; i--){
+      var b = items[i];
+      if(b.style.display === 'none') continue;
+      b.classList.add('fdock-pop-item');
+      b.setAttribute('role', 'menuitem');
+      pop.insertBefore(b, pop.firstChild);
+    }
   }
 
   function build(){
@@ -31,11 +79,12 @@
     dock = document.createElement('nav');
     dock.className = 'fdock';
     dock.setAttribute('aria-label', 'التنقل السريع');
-    var inner = document.createElement('div');
+    inner = document.createElement('div');
     inner.className = 'fdock-inner';
 
     all.filter(function(b){ return !b.closest('.nav-dock'); })
-      .forEach(function(b){ inner.appendChild(dockButton(b)); });
+      .forEach(function(b){ var item = dockButton(b); items.push(item); inner.appendChild(item); });
+    buildMore();
 
     // أدوات سريعة من القائمة القديمة (الإعدادات، المظهر): أيقونات فقط بعد فاصل
     var utils = Array.prototype.slice.call(nav.querySelectorAll('.nav-dock .nav-dock-btn'));
@@ -54,7 +103,7 @@
         lbl.className = 'fdock-label';
         lbl.textContent = t;
         b.appendChild(lbl);
-        b.addEventListener('click', function(){ src.click(); });
+        b.addEventListener('click', function(){ closePop(); src.click(); });
         pairs.push({ src: src, btn: b });
         tools.appendChild(b);
       });
@@ -62,6 +111,8 @@
     }
     dock.appendChild(inner);
     document.body.appendChild(dock);
+    document.addEventListener('click', function(e){ if(!pop.hidden && !e.target.closest('.fdock-slot')) closePop(); });
+    document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closePop(); });
     return true;
   }
 
@@ -79,7 +130,9 @@
     });
     // الأقسام المخفية حسب صلاحيات الدور (style.display على الزر الأصلي) تختفي من الدوك أيضاً
     pairs.forEach(function(p){ p.btn.style.display = p.src.style.display === 'none' ? 'none' : ''; });
-    // مساحة أسفل الصفحة بقدر ارتفاع الدوك (سطر أو سطرين) حتى لا يغطي المحتوى
+    if(visible) fit();
+    if(pop.querySelector('[aria-current="page"]')) moreBtn.setAttribute('aria-current', 'page'); else moreBtn.removeAttribute('aria-current');
+    // مساحة أسفل الصفحة بقدر ارتفاع الدوك حتى لا يغطي المحتوى
     document.body.style.paddingBottom = visible ? (dock.firstChild.offsetHeight + 28) + 'px' : '';
   }
 
