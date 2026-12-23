@@ -430,6 +430,9 @@ body.dark-theme .login-logo-panel img.trova-mark { content: url('assets/img/trov
   width: 30px; height: 3px; border-radius: 0 0 5px 5px; background: var(--brand-primary);
 }
 .fdock-btn:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: -3px; border-radius: 12px; }
+.fdock-compact .fdock-btn:not(.fdock-pop-item):not(.fdock-util) { width: 58px; }
+.fdock-compact .fdock-util { width: 34px; }
+.fdock-compact .fdock-btn:not(.fdock-pop-item):not(.fdock-util) > .fdock-label { font-size: 10px; }
 /* قائمة «المزيد» */
 .fdock-slot { position: relative; display: flex; }
 .fdock-pop {

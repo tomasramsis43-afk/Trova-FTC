@@ -4,6 +4,8 @@
 (function(){
   'use strict';
   var nav = null, dock = null, pairs = [];
+  // أسماء أقصر في الشريط فقط حتى لا يتعدى الاسم سطرين (الاسم الكامل يظهر كتلميح)
+  var SHORT = { ledger: 'دليل الحسابات', idsearch: 'بحث بالإقامة' };
   var inner = null, slot = null, pop = null, moreBtn = null, items = [];
 
   function viewButtons(){ return Array.prototype.slice.call(nav.querySelectorAll('button[data-view]')); }
@@ -18,7 +20,8 @@
     btn.appendChild(iconOf(src));
     var lbl = document.createElement('span');
     lbl.className = 'fdock-label';
-    lbl.textContent = labelOf(src);
+    lbl.textContent = SHORT[src.dataset.view] || labelOf(src);
+    if(SHORT[src.dataset.view]) btn.title = labelOf(src);
     btn.appendChild(lbl);
     btn.addEventListener('click', function(){ closePop(); src.click(); });
     pairs.push({ src: src, btn: btn });
@@ -60,8 +63,10 @@
       inner.insertBefore(b, slot);
     });
     slot.style.display = 'none';
-    // حد أقصى للعرض حتى يبقى الشريط مدمجاً على الشاشات الكبيرة
-    var max = Math.min(600, document.documentElement.clientWidth - 24);
+    inner.classList.remove('fdock-compact');
+    var max = document.documentElement.clientWidth - 24;
+    // لو الأقسام أعرض من الشاشة نضيّق الأيقونات أولاً، و«المزيد» آخر حل
+    if(inner.offsetWidth > max) inner.classList.add('fdock-compact');
     if(inner.offsetWidth <= max) return;
     slot.style.display = '';
     for(var i = items.length - 1; i >= 0 && inner.offsetWidth > max; i--){
