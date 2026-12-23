@@ -60,7 +60,8 @@
       inner.insertBefore(b, slot);
     });
     slot.style.display = 'none';
-    var max = document.documentElement.clientWidth - 24;
+    // حد أقصى للعرض حتى يبقى الشريط مدمجاً على الشاشات الكبيرة
+    var max = Math.min(760, document.documentElement.clientWidth - 24);
     if(inner.offsetWidth <= max) return;
     slot.style.display = '';
     for(var i = items.length - 1; i >= 0 && inner.offsetWidth > max; i--){
