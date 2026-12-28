@@ -6,7 +6,14 @@
   var nav = null, dock = null, pairs = [];
   // أسماء أقصر في الشريط فقط حتى لا يتعدى الاسم سطرين (الاسم الكامل يظهر كتلميح)
   var SHORT = { ledger: 'دليل الحسابات', idsearch: 'بحث بالإقامة' };
-  var inner = null, slot = null, pop = null, moreBtn = null, items = [];
+  var inner = null;
+  var GROUPS = [
+    { label: 'المتدربين', views: ['clients', 'companies', 'idsearch', 'arkkan-sync'] },
+    { label: 'الدورات', views: ['courses', 'courseinvoices', 'bags'] },
+    { label: 'المالية', views: ['vault', 'purchases', 'accounting', 'ledger'] },
+    { label: 'التقارير', views: ['reports', 'audit'] }
+  ];
+  var groups = [];
 
   function viewButtons(){ return Array.prototype.slice.call(nav.querySelectorAll('button[data-view]')); }
   function labelOf(b){ var s = b.querySelector('span'); return s ? s.textContent.trim() : (b.getAttribute('title') || b.dataset.view); }
@@ -28,54 +35,53 @@
     return btn;
   }
 
-  function closePop(){ if(pop){ pop.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); } }
-
-  function buildMore(){
-    slot = document.createElement('div');
-    slot.className = 'fdock-slot';
-    pop = document.createElement('div');
-    pop.className = 'fdock-pop';
-    pop.hidden = true;
-    pop.setAttribute('role', 'menu');
-    moreBtn = document.createElement('button');
-    moreBtn.type = 'button';
-    moreBtn.className = 'fdock-btn';
-    moreBtn.setAttribute('aria-haspopup', 'menu');
-    moreBtn.setAttribute('aria-expanded', 'false');
-    moreBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg><span class="fdock-label">المزيد</span>';
-    moreBtn.addEventListener('click', function(e){
-      e.stopPropagation();
-      var open = pop.hidden;
-      pop.hidden = !open;
-      moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-    slot.appendChild(pop);
-    slot.appendChild(moreBtn);
-    inner.appendChild(slot);
+  function closePop(){
+    groups.forEach(function(g){ g.menu.hidden = true; g.toggle.setAttribute('aria-expanded', 'false'); });
   }
 
-  // صف واحد دائماً: ما لا يتسع له عرض الشاشة ينتقل (من الآخر) إلى قائمة «المزيد»
-  function fit(){
-    closePop();
-    items.forEach(function(b){
-      b.classList.remove('fdock-pop-item');
-      b.removeAttribute('role');
-      inner.insertBefore(b, slot);
+  function groupSlot(label, members){
+    var wrap = document.createElement('div');
+    wrap.className = 'fdock-slot';
+    var menu = document.createElement('div');
+    menu.className = 'fdock-pop';
+    menu.hidden = true;
+    menu.setAttribute('role', 'menu');
+    var toggle = dockButtonShell(iconOf(members[0]), label);
+    toggle.setAttribute('aria-haspopup', 'menu');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.addEventListener('click', function(){
+      var open = menu.hidden;
+      closePop();
+      menu.hidden = !open;
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
-    slot.style.display = 'none';
+    members.forEach(function(src){
+      var item = dockButton(src, 'fdock-pop-item');
+      item.setAttribute('role', 'menuitem');
+      menu.appendChild(item);
+    });
+    wrap.appendChild(menu);
+    wrap.appendChild(toggle);
+    groups.push({ wrap: wrap, menu: menu, toggle: toggle, members: members });
+    return wrap;
+  }
+
+  function dockButtonShell(icon, label){
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'fdock-btn';
+    btn.appendChild(icon);
+    var lbl = document.createElement('span');
+    lbl.className = 'fdock-label';
+    lbl.textContent = label;
+    btn.appendChild(lbl);
+    return btn;
+  }
+
+  // ما لا يتسع له عرض الشاشة يضيق أولاً
+  function fit(){
     inner.classList.remove('fdock-compact');
-    var max = document.documentElement.clientWidth - 24;
-    // لو الأقسام أعرض من الشاشة نضيّق الأيقونات أولاً، و«المزيد» آخر حل
-    if(inner.offsetWidth > max) inner.classList.add('fdock-compact');
-    if(inner.offsetWidth <= max) return;
-    slot.style.display = '';
-    for(var i = items.length - 1; i >= 0 && inner.offsetWidth > max; i--){
-      var b = items[i];
-      if(b.style.display === 'none') continue;
-      b.classList.add('fdock-pop-item');
-      b.setAttribute('role', 'menuitem');
-      pop.insertBefore(b, pop.firstChild);
-    }
+    if(inner.offsetWidth > document.documentElement.clientWidth - 24) inner.classList.add('fdock-compact');
   }
 
   function build(){
@@ -88,9 +94,14 @@
     inner = document.createElement('div');
     inner.className = 'fdock-inner';
 
-    all.filter(function(b){ return !b.closest('.nav-dock'); })
-      .forEach(function(b){ var item = dockButton(b); items.push(item); inner.appendChild(item); });
-    buildMore();
+    var main = all.filter(function(b){ return !b.closest('.nav-dock'); });
+    var grouped = GROUPS.reduce(function(acc, g){ return acc.concat(g.views); }, []);
+    main.filter(function(b){ return grouped.indexOf(b.dataset.view) === -1; })
+      .forEach(function(b){ inner.appendChild(dockButton(b)); });
+    GROUPS.forEach(function(g){
+      var members = g.views.map(function(v){ return main.filter(function(b){ return b.dataset.view === v; })[0]; }).filter(Boolean);
+      if(members.length) inner.appendChild(groupSlot(g.label, members));
+    });
 
     // أدوات سريعة من القائمة القديمة (الإعدادات، المظهر): أيقونات فقط بعد فاصل
     var utils = Array.prototype.slice.call(nav.querySelectorAll('.nav-dock .nav-dock-btn'));
@@ -117,7 +128,7 @@
     }
     dock.appendChild(inner);
     document.body.appendChild(dock);
-    document.addEventListener('click', function(e){ if(!pop.hidden && !e.target.closest('.fdock-slot')) closePop(); });
+    document.addEventListener('click', function(e){ if(!e.target.closest('.fdock-slot')) closePop(); });
     document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closePop(); });
     return true;
   }
@@ -136,8 +147,12 @@
     });
     // الأقسام المخفية حسب صلاحيات الدور (style.display على الزر الأصلي) تختفي من الدوك أيضاً
     pairs.forEach(function(p){ p.btn.style.display = p.src.style.display === 'none' ? 'none' : ''; });
+    groups.forEach(function(g){
+      var allowed = g.members.some(function(b){ return b.style.display !== 'none'; });
+      g.wrap.style.display = allowed ? '' : 'none';
+      if(g.menu.querySelector('[aria-current="page"]')) g.toggle.setAttribute('aria-current', 'page'); else g.toggle.removeAttribute('aria-current');
+    });
     if(visible) fit();
-    if(pop.querySelector('[aria-current="page"]')) moreBtn.setAttribute('aria-current', 'page'); else moreBtn.removeAttribute('aria-current');
     // مساحة أسفل الصفحة بقدر ارتفاع الدوك حتى لا يغطي المحتوى
     document.body.style.paddingBottom = visible ? (dock.firstChild.offsetHeight + 28) + 'px' : '';
   }

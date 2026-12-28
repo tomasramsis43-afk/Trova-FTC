@@ -55,21 +55,6 @@ test('d2Range: بداية يناير — الفترة السابقة للشهر 
   assert.strictEqual(r.pTo, '2025-12-05');
 });
 
-/* ---------------- d2SparkKeys ---------------- */
-test('d2SparkKeys: عدد المفاتيح وترتيبها (الأقدم أولاً وآخرها اليوم/الشهر الحالي)', () => {
-  const c = load();
-  const now = at(2026, 10, 8);
-  const w = c.d2SparkKeys('week', now), m = c.d2SparkKeys('month', now), y = c.d2SparkKeys('year', now);
-  assert.strictEqual(w.keys.length, 7);
-  assert.strictEqual(m.keys.length, 30);
-  assert.strictEqual(y.keys.length, 12);
-  assert.strictEqual(w.keys[6], '2026-10-08');
-  assert.strictEqual(m.keys[0], '2026-09-09');
-  assert.strictEqual(y.keys[0], '2025-11');
-  assert.strictEqual(y.keys[11], '2026-10');
-  assert.strictEqual(y.keyOf('2026-10-08'), '2026-10');
-});
-
 /* ---------------- d2Compact ---------------- */
 test('d2Compact: اختصار الأرقام في محاور الرسم', () => {
   const c = load();
@@ -79,67 +64,24 @@ test('d2Compact: اختصار الأرقام في محاور الرسم', () => 
   assert.strictEqual(c.d2Compact(3000000), '3م');
 });
 
-/* ---------------- d2Receivables ---------------- */
-/* أعمار الذمم في اللوحة مبنية على buildARAging (شاشة المحاسبة) — نختبر هنا توزيع صفوفها على
-   الشرائح الأربع واستبعاد العميل المعلّق الاعتماد. */
-const arRow = (id, bucket, amount) => ({ client: { id }, bucket, amount });
-test('d2Receivables: توزيع صفوف buildARAging على الشرائح 30/60/90', () => {
-  const rows = [
-    arRow('a', '0–30 يوم', 100), arRow('b', '0–30 يوم', 50),
-    arRow('c', '31–60 يوم', 200), arRow('d', '31–60 يوم', 10),
-    arRow('e', '61–90 يوم', 300), arRow('f', '61–90 يوم', 5),
-    arRow('g', 'أكثر من 90 يوم', 1000),
-  ];
-  const c = load({ buildARAging: () => ({ rows, total: 1665 }) });
-  const r = c.d2Receivables();
-  assert.deepStrictEqual(Array.from(r.buckets, b => b.count), [2, 2, 2, 1]);
-  assert.deepStrictEqual(Array.from(r.buckets, b => b.amount), [150, 210, 305, 1000]);
-  assert.strictEqual(r.total, 1665);
-  assert.strictEqual(r.count, 7);
-});
-
-test('d2Receivables: العميل المعلّق الاعتماد لا يدخل الذمم', () => {
-  const rows = [arRow('p', '0–30 يوم', 500), arRow('q', '0–30 يوم', 50)];
-  const c = load({ buildARAging: () => ({ rows, total: 550 }), isApprovedClient: x => x.id !== 'p' });
+/* ---------------- d2Receivables و d2Flow ---------------- */
+test('d2Receivables: يجمع ذمم buildARAging ويستبعد العميل المعلّق الاعتماد', () => {
+  const rows = [{ client: { id: 'p' }, amount: 500 }, { client: { id: 'q' }, amount: 50 }];
+  const c = load({ buildARAging: () => ({ rows }), isApprovedClient: x => x.id !== 'p' });
   const r = c.d2Receivables();
   assert.strictEqual(r.total, 50);
   assert.strictEqual(r.count, 1);
 });
 
-/* ---------------- d2Collect ---------------- */
-test('d2Collect (اليوم): العد والدخل والمحصّل مقابل الأمس، مع استبعاد الملغي والمعلّق والمصروف', () => {
-  const c0 = load();
-  const t = new Date();
-  const today = c0.d2Iso(t);
-  const yest = c0.d2Iso(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1));
-  const clients = [
-    { id: '1', date: today, coursePrice: 500, discount: 50, courseType: 'Food safety' },
-    { id: '2', date: today, coursePrice: 300, courseType: 'Food safety' },
-    { id: '3', date: today, coursePrice: 400, courseType: 'barber' },
-    { id: '4', date: today, coursePrice: 999, cancelled: true },
-    { id: 'pend', date: today, coursePrice: 888 },
-    { id: '5', date: yest, coursePrice: 200 },
-  ];
+test('d2Flow: المرتجع يُخصم من المحصّل ولا يُحسب مصروفاً', () => {
   const vaultTx = [
-    { type: 'in', date: today, amount: 100 },
-    { type: 'in', date: today, amount: 40 },
-    { type: 'out', date: today, amount: 70 },
-    { type: 'in', date: yest, amount: 25 },
+    { type: 'in', date: '2026-10-05', amount: 100 },
+    { type: 'out', date: '2026-10-05', amount: 30 },
+    { type: 'out', date: '2026-10-06', amount: 20, isReturn: true },
+    { type: 'in', date: '2026-09-30', amount: 999 },
   ];
-  const c = load({ clients, vaultTx, isApprovedClient: x => x.id !== 'pend' });
-  c.localStorage.setItem('ftc2-dash2-period', 'today');
-  const c2 = load({ clients, vaultTx, isApprovedClient: x => x.id !== 'pend', localStorage: c.localStorage });
-  const D = c2.d2Collect();
-  assert.strictEqual(D.reg.cur, 3);
-  assert.strictEqual(D.reg.prev, 1);
-  assert.strictEqual(D.income.cur, 450 + 300 + 400);
-  assert.strictEqual(D.income.prev, 200);
-  assert.strictEqual(D.collected.cur, 140);
-  assert.strictEqual(D.collected.prev, 25);
-  assert.deepStrictEqual({ ...D.typeMap['Food safety'] }, { count: 2, income: 750 });
-  assert.deepStrictEqual({ ...D.typeMap['barber'] }, { count: 1, income: 400 });
-  assert.strictEqual(D.reg.spark.length, 7);
-  assert.strictEqual(D.reg.spark[6], 3); // آخر نقطة = اليوم
+  const c = load({ vaultTx, num: Number });
+  assert.deepStrictEqual({ ...c.d2Flow('2026-10-01', '2026-10-31') }, { collected: 80, expenses: 30 });
 });
 
 /* ---------------- d2Delta ---------------- */
@@ -165,10 +107,9 @@ function renderWith(canMoney){
     clients: [{ id: '1', date: '2026-01-01', coursePrice: 100, courseType: 'x', rem: 40 }],
     vaultTx: [{ type: 'in', date: '2026-01-01', amount: 10 }],
     settings: {},
-    canAccessView: v => canMoney,
-    balanceOf: () => 1000,
+    canAccessView: () => canMoney,
     balanceOfAsOf: () => 1000,
-    isLowLiquidity: (liquid, threshold) => threshold > 0 && liquid < threshold,
+    num: Number,
     todayISO: () => new Date().toISOString().slice(0, 10),
     getEffectiveSessions: () => [],
     groupClientsByCourseNumber: () => new Map(),
@@ -181,24 +122,20 @@ function renderWith(canMoney){
   return els;
 }
 
-test('renderDashboardV2: صاحب صلاحية مالية يرى الدخل والسيولة وأعمار الذمم (بدون لوحة التدفق المكررة)', () => {
+test('renderDashboardV2: صاحب الصلاحية المالية يرى الأرقام الأربعة والرسم والدورات والمديونيات', () => {
   const els = renderWith(true);
   const k = els['#dash2-kpis'].innerHTML, g = els['#dash2-grid'].innerHTML;
-  assert.ok(k.includes('صافي دخل الدورات'));
-  assert.ok(k.includes('المحصّل فعلياً'));
-  assert.ok(k.includes('السيولة المتاحة'));
-  assert.ok(!g.includes('التدفق النقدي')); // أُزيلت: مكررة مع الشريط التنفيذي في dashboard-pro
-  assert.ok(g.includes('أعمار الذمم'));
-  assert.ok(g.includes('الدورات القادمة'));
+  for(const label of ['المحصّل', 'المصروف', 'رصيد الصناديق', 'المتبقي على العملاء']) assert.ok(k.includes(label), label);
+  for(const panel of ['المحصّل والمصروف', 'الدورات القادمة', 'أعلى المديونيات']) assert.ok(g.includes(panel), panel);
 });
 
-test('renderDashboardV2: بدون صلاحية مالية لا يظهر أي رقم مالي (دخل/محصّل/سيولة/ذمم/تدفق)', () => {
+test('renderDashboardV2: بدون صلاحية مالية لا يظهر أي رقم مالي', () => {
   const els = renderWith(false);
   const k = els['#dash2-kpis'].innerHTML, g = els['#dash2-grid'].innerHTML;
   assert.ok(k.includes('التسجيلات'));
-  assert.ok(k.includes('الدورات القادمة'));
-  for(const secret of ['صافي دخل الدورات', 'المحصّل فعلياً', 'السيولة المتاحة', 'المتبقي على العملاء']) assert.ok(!k.includes(secret), secret);
-  for(const secret of ['التدفق النقدي', 'أعمار الذمم']) assert.ok(!g.includes(secret), secret);
+  assert.ok(g.includes('الدورات القادمة'));
+  for(const secret of ['المحصّل', 'رصيد الصناديق', 'المتبقي على العملاء']) assert.ok(!k.includes(secret), secret);
+  for(const secret of ['المحصّل والمصروف', 'أعلى المديونيات']) assert.ok(!g.includes(secret), secret);
 });
 
 test('renderDashboardV2: خطأ داخلي لا يرمي استثناء (يعرض رسالة بديلة)', () => {

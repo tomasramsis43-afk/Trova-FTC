@@ -5,7 +5,6 @@
    يتجنبه أصلاً عند إغلاق تبويب لوحة التحكم بالكامل. */
 const DASH_WIDGETS = {
   'dash-toggle-followups': { storageKey: 'ftc2-dash-hide-followups', panel: '#followups-panel' },
-  'dash-toggle-emailreports': { storageKey: 'ftc2-dash-hide-emailreports', panel: '#reports-email-panel' },
 };
 function isDashWidgetHidden(checkboxId){
   try{ return localStorage.getItem(DASH_WIDGETS[checkboxId].storageKey) === '1'; }catch(e){ return false; }
@@ -299,6 +298,19 @@ function renderSmartAlerts(){
     }
   }
 
+  const dueFollowUps = (typeof followUpTasks!=='undefined' ? followUpTasks : [])
+    .filter(t=> t.status==='open' && t.dueDate && t.dueDate <= todayISO() && !t.sourceAlertKey);
+  if(dueFollowUps.length){
+    alerts.push({key:'due-followups', level:'gold', icon:'notifications', text:`${dueFollowUps.length} متابعة حان موعدها`, action:'followups'});
+  }
+
+  const mismatched = typeof courseInvoiceClients==='function' && canAccessView('courseinvoices')
+    ? courseInvoiceClients().filter(c=> num(c.receiptActualValue)>0 && Math.abs(num(c.receiptActualValue)-centerIncome(c))>=0.01)
+    : [];
+  if(mismatched.length){
+    alerts.push({key:'invoice-mismatch', level:'gold', icon:'payments', text:`${mismatched.length} فاتورة دورة غير مطابقة`, view:'courseinvoices'});
+  }
+
   // ١) حقائب مطلوب شراؤها متأخرة عن الحد المسموح
   const overdueDays = settings.bagOverdueDays || 14;
   const overdueBags = clients.filter(c=> c.bagSource==='buy' && c.bagStatus!=='purchased' && !c.suspended && daysSinceDate(c.date) > overdueDays);
@@ -371,12 +383,13 @@ function renderSmartAlerts(){
   window.__openAlertsCount = visibleAlerts.length;
   if(!visibleAlerts.length){ el.innerHTML = ''; return; }
   el.innerHTML = `<div class="panel panel-accent panel-accent-red">
-    <h3 style="margin:0 0 8px;"><span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5H4.5S6 14 6 10z"></path><path d="M10 19a2 2 0 0 0 4 0"></path></svg></span> تنبيهات تحتاج انتباهك</h3>
+    <h3 style="margin:0 0 8px;"><span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5H4.5S6 14 6 10z"></path><path d="M10 19a2 2 0 0 0 4 0"></path></svg></span> المطلوب منك</h3>
     ${visibleAlerts.map(a=> `<div style="display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--border);">
       <span class="sa-alert-item" ${a.view?`data-sa-view="${a.view}"`:(a.action?`data-sa-action="${a.action}" data-sa-action-key="${a.actionKey||''}"`:'')} style="display:flex; align-items:center; gap:8px; flex:1; ${(a.view||a.action)?'cursor:pointer;':''}">
         <span>${pulseIcon(a.icon, 18)}</span>
         <span style="font-size:13px; color:${a.level==='red'?'var(--red)':'var(--gold-dark)'};">${escapeHtml(a.text)}</span>
       </span>
+      ${a.view||a.action ? `<button type="button" class="btn btn-gold btn-sm" ${a.view?`data-sa-view="${a.view}"`:`data-sa-action="${a.action}" data-sa-action-key="${a.actionKey||''}"`}>افتح</button>` : ''}
       <button type="button" class="btn btn-ghost btn-sm" data-sa-remind="${a.key}" data-sa-remind-text="${escapeHtml(a.text)}" title="أضِف تذكير متابعة لهذا التنبيه واخفِه حتى الغد">🔔 ذكّرني غداً</button>
     </div>`).join('')}
   </div>`;
@@ -401,7 +414,9 @@ $('#smart-alerts-panel')?.addEventListener('click', async e=>{
   }
   const actionItem = e.target.closest('[data-sa-action]');
   if(actionItem){
-    if(actionItem.dataset.saAction==='monthly-wa'){
+    if(actionItem.dataset.saAction==='followups'){
+      $('#followups-panel')?.scrollIntoView({behavior:'smooth', block:'start'});
+    }else if(actionItem.dataset.saAction==='monthly-wa'){
       const key = actionItem.dataset.saActionKey;
       sendMonthlyReportWhatsapp(key);
       settings.lastMonthlyReportPromptMonth = key;
