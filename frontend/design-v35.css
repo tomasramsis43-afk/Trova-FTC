@@ -791,17 +791,6 @@ body.dark-theme .table-scroll tbody tr:hover td { background: rgba(77, 163, 255,
   transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
 }
 .dash2-kpi:hover { transform: translateY(-3px); box-shadow: var(--v35-shadow-md); border-color: rgba(10, 99, 209, .25); }
-.dash2-kpi-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: linear-gradient(135deg, var(--v35-blue-50), var(--v35-lilac-100));
-  color: var(--brand-primary);
-}
-body.dark-theme .dash2-kpi-icon {
-  background: rgba(77, 163, 255, .16);
-  color: var(--brand-primary-bright);
-}
 body.dark-theme .quickstats div { background: var(--surface-solid); }
 body.dark-theme .quickstats .qs-icon { background: rgba(77, 163, 255, .16); color: var(--brand-primary-bright); }
 body.dark-theme .quickstats div:nth-child(2) .qs-icon { background: rgba(125, 188, 255, .18); color: var(--brand-secondary-bright); }
@@ -812,40 +801,8 @@ body.dark-theme .quickstats div:nth-child(2) .qs-icon { background: rgba(125, 18
 
 .dash2-panel { padding: 18px 20px; }
 .dash2-panel-head h3 { font-size: 15px; font-weight: 800; }
-.dash2-flow .grid { stroke: var(--border); }
-.dash2-spark .line { stroke: var(--brand-primary); stroke-width: 2; }
 
 /* الشريط التنفيذي (Hero) — كحلي/أزرق بدل البني الداكن */
-.pro-hero {
-  background: linear-gradient(135deg, #0b1736 0%, #12214a 52%, #182a5c 100%);
-  border: 1px solid rgba(255, 255, 255, .08);
-  box-shadow: 0 26px 56px -30px rgba(8, 18, 44, .85);
-}
-.pro-hero::after {
-  content: "";
-  position: absolute;
-  inset: -40% -10% auto auto;
-  width: 420px;
-  height: 420px;
-  background: radial-gradient(circle, rgba(77, 163, 255, .30), transparent 65%);
-  pointer-events: none;
-}
-body.dark-theme .pro-hero {
-  background: linear-gradient(135deg, #0e1a38 0%, #101f42 55%, #16244d 100%);
-  border-color: rgba(77, 163, 255, .18);
-}
-.pro-live-dot { background: #4da3ff; box-shadow: 0 0 0 3px rgba(77, 163, 255, .22); }
-.pro-spark-svg .line { stroke: #7dbcff; stroke-width: 2.2; }
-.pro-spark-svg .area { fill: #4da3ff; opacity: .14; }
-.pro-hero-value.pos { color: #8fe3cf; }
-.pro-hero-value.neg { color: #ff9b8f; }
-.pro-hero-stat {
-  background: rgba(255, 255, 255, .06);
-  border-color: rgba(255, 255, 255, .09);
-  backdrop-filter: blur(8px);
-}
-.pro-refresh { border-radius: 999px; }
-.pro-rate-bar i { background: linear-gradient(90deg, #4da3ff, #7dbcff); }
 
 
 /* ───────────────────────────── 10) النوافذ والنوائم ───────────────────────────── */

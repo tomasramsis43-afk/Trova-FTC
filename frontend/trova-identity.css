@@ -331,18 +331,6 @@ nav.tabs.collapsed .nav-section-label { background: var(--border) !important; }
 nav.tabs .nav-dock { border-top-color: var(--border); }
 
 /* ───────────────────────────── 7) Executive hero: Trova blue instead of navy ───────────────────────────── */
-.pro-hero,
-body.dark-theme .pro-hero {
-  background: linear-gradient(135deg, #0a63d1 0%, #084fa8 55%, #06397a 100%);
-  border: 1px solid rgba(255, 255, 255, .14);
-  box-shadow: 0 24px 50px -28px rgba(10, 50, 110, .7);
-}
-.pro-hero::after { background: radial-gradient(circle, rgba(77, 163, 255, .35), transparent 65%); }
-.pro-hero-stat { background: rgba(255, 255, 255, .10); border-color: rgba(255, 255, 255, .16); }
-.pro-live-dot { background: #ffffff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .25); }
-.pro-spark-svg .line { stroke: #ffffff; }
-.pro-spark-svg .area { fill: #ffffff; }
-.pro-rate-bar i { background: #ffffff; }
 
 /* ───────────────────────────── 8) Floating quick-add ───────────────────────────── */
 .fab-quickadd {
@@ -396,8 +384,6 @@ body.dark-theme #server-login-screen {
 body.dark-theme .login-logo-panel img.trova-mark { content: url('assets/img/trova-mark-light.svg'); max-width: 96px; }
 .lfx-orb.o1 { background: rgba(10, 99, 209, .22); }
 .lfx-orb.o2 { background: rgba(77, 163, 255, .22); }
-
-.pro-hero-value { color: #ffffff; }
 
 /* ───────────────────────────── 7) Floating bottom dock (Trova Hospital shell) ───────────────────────────── */
 .fdock { position: fixed; inset-inline: 0; bottom: 14px; z-index: 900; display: none; justify-content: center; pointer-events: none; }
