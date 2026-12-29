@@ -44,7 +44,7 @@ test('التقرير السنوي: الإجماليات تطابق قائمة ا
   assert.equal(a.cur.rev, 900 + 500 + 300 - 50);
   assert.equal(a.cur.exp, 400 + 200 + 100);
   assert.equal(a.cur.net, 950);
-  assert.equal(a.prev.rev, 1000);
+  assert.ok(!('prev' in a), 'التقرير للسنة المختارة فقط بلا مقارنة');
   assert.equal(a.assets, 5000);
   assert.equal(a.drawings, 700);
   assert.equal(a.partial, false);
@@ -58,9 +58,9 @@ test('التقرير السنوي: مجموع الشهور والأرباع وا
   assert.equal(sec.filter(s => s.part === 'exp').reduce((s, x) => s + x.amount, 0), a.cur.exp);
   assert.equal(sec.filter(s => s.part === 'rev').reduce((s, x) => s + (x.key === 'returns' ? -x.amount : x.amount), 0), a.cur.rev);
 });
-test('التقرير السنوي: السنة الجارية حتى اليوم وتُقارن بنفس الفترة السابقة', () => {
+test('التقرير السنوي: السنة الجارية تُحسب حتى اليوم', () => {
   const r = env(DATA).annualRange(2026, '2026-06-15');
-  assert.deepEqual([r.to, r.prevTo, r.partial], ['2026-06-15', '2025-06-15', true]);
+  assert.deepEqual([r.to, r.partial], ['2026-06-15', true]);
   assert.equal(env(DATA).buildAnnualReport(2026, '2026-06-15').months.length, 6);
 });
 test('الأصول الثابتة: المشترى الذي له قيد يدوي بنفس المبلغ لا يُحسب مرتين', () => {

@@ -8,7 +8,7 @@ function annualRange(year, today){
   const y = Number(year), t = today || todayISO();
   const partial = String(y) === t.slice(0,4) && t.slice(5) !== '12-31';
   const to = partial ? t : `${y}-12-31`;
-  return { from:`${y}-01-01`, to, prevFrom:`${y-1}-01-01`, prevTo:`${y-1}${to.slice(4)}`, partial };
+  return { from:`${y}-01-01`, to, partial };
 }
 function annualGroup(rows, keyOf, amountOf){
   const map = new Map();
@@ -29,7 +29,7 @@ function buildAnnualReport(year, today){
     const d = pnlData(from, to);
     return { rev:roundMoney(d.netRevenue), exp:roundMoney(d.totalExpense + d.dep + d.acc), net:roundMoney(d.netIncome), d };
   };
-  const cur = pick(r.from, r.to), prev = pick(r.prevFrom, r.prevTo);
+  const cur = pick(r.from, r.to);
   const months = [];
   for(let m=1; m<=12; m++){
     const key = `${y}-${String(m).padStart(2,'0')}`;
@@ -48,8 +48,8 @@ function buildAnnualReport(year, today){
   const cf = buildCashFlowStatement(r.from, r.to);
   const manual = journalInRange(r.from, r.to).filter(j=>['depreciation','accrued','readj'].includes(j.type));
   return {
-    year:y, ...r, cur, prev, months, quarters, best, worst, manual,
-    margin: cur.rev>0 ? cur.net/cur.rev*100 : null, prevMargin: prev.rev>0 ? prev.net/prev.rev*100 : null,
+    year:y, ...r, cur, months, quarters, best, worst, manual,
+    margin: cur.rev>0 ? cur.net/cur.rev*100 : null,
     revenue: annualGroup(revenueRows(r.from, r.to), c=>c.courseType || 'دخل دورات غير مصنّف', centerIncome),
     returnRows: salesReturnRows(r.from, r.to),
     expenses: annualGroup(expenseRows(r.from, r.to), t=>t.category || 'مصروفات أخرى', t=>num(t.amount)),
@@ -102,21 +102,15 @@ function annualDetailSections(a){
 }
 
 /* ---------------- مكوّنات العرض ---------------- */
-function annualPct(cur, prev){
-  if(!prev) return '';
-  const p = (cur-prev)/Math.abs(prev)*100;
-  return `${p>=0?'▲':'▼'} ${Math.abs(p).toFixed(1)}%`;
-}
 function annualPeriodText(a){
   return `من ${formatDateDisplay(a.from)} إلى ${formatDateDisplay(a.to)}${a.partial ? ' (السنة لم تكتمل)' : ''}`;
 }
+function annualMarginText(a){ return a.margin===null ? '—' : a.margin.toFixed(1)+'%'; }
 function annualSummaryTable(a){
-  const row = (label,c,p)=>`<tr><td>${label}</td><td class="mono">${fmt(c)}</td><td class="mono">${fmt(p)}</td><td class="mono">${annualPct(c,p)||'—'}</td></tr>`;
-  const pc = v=> v===null ? '—' : v.toFixed(1)+'%';
-  return `<table><thead><tr><th>البند</th><th>${a.year}</th><th>${a.year-1}${a.partial?' (نفس الفترة)':''}</th><th>التغيّر</th></tr></thead><tbody>
-    ${row('صافي الإيرادات', a.cur.rev, a.prev.rev)}${row('المصروفات', a.cur.exp, a.prev.exp)}
-    ${row('<b>صافي الربح / (الخسارة)</b>', a.cur.net, a.prev.net)}
-    <tr><td>هامش الربح</td><td class="mono">${pc(a.margin)}</td><td class="mono">${pc(a.prevMargin)}</td><td>—</td></tr>
+  const row = (label,v)=>`<tr><td>${label}</td><td class="mono">${v}</td></tr>`;
+  return `<table><thead><tr><th>البند</th><th>سنة ${a.year}</th></tr></thead><tbody>
+    ${row('صافي الإيرادات', fmt(a.cur.rev))}${row('المصروفات', fmt(a.cur.exp))}
+    ${row('<b>صافي الربح / (الخسارة)</b>', fmt(a.cur.net))}${row('هامش الربح', annualMarginText(a))}
   </tbody></table>`;
 }
 function annualMonthsTable(a){
@@ -180,7 +174,7 @@ function renderAnnualReport(){
   sel.value = String(years.includes(keep) ? keep : Number(todayISO().slice(0,4)));
   const a = buildAnnualReport(annualSelectedYear());
   const sections = annualDetailSections(a);
-  const card = (k,v,p,cls)=>`<div class="card"><div class="k">${k}</div><div class="v ${cls}">${v}</div>${p?`<div class="hint" style="margin-top:6px;">${p} عن ${a.year-1}</div>`:''}</div>`;
+  const card = (k,v,cls)=>`<div class="card"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
   const details = part=> sections.filter(s=>s.part===part).map(s=>`
     <details data-annual="${escapeHtml(s.key)}" style="border:1px solid var(--border); border-radius:10px; margin:0 0 8px; padding:0 12px;">
       <summary style="cursor:pointer; padding:10px 0; font-size:13.5px;"><b>${escapeHtml(s.title)}</b> <span style="color:var(--text-muted);">(${s.count})</span> <span class="mono" style="float:left; font-weight:700;">${fmt(s.amount)}</span></summary>
@@ -191,10 +185,10 @@ function renderAnnualReport(){
   host.innerHTML = `
     <div class="hint" style="margin:0 0 10px;">${annualPeriodText(a)}</div>
     <div class="grid-cards">
-      ${card('صافي الإيرادات', fmt(a.cur.rev), annualPct(a.cur.rev,a.prev.rev), 'teal')}
-      ${card('المصروفات', fmt(a.cur.exp), annualPct(a.cur.exp,a.prev.exp), 'red')}
-      ${card('صافي الربح / (الخسارة)', fmt(a.cur.net), annualPct(a.cur.net,a.prev.net), a.cur.net<0?'red':'gold')}
-      ${card('هامش الربح', a.margin===null?'—':a.margin.toFixed(1)+'%', '', 'navy')}
+      ${card('صافي الإيرادات', fmt(a.cur.rev), 'teal')}
+      ${card('المصروفات', fmt(a.cur.exp), 'red')}
+      ${card('صافي الربح / (الخسارة)', fmt(a.cur.net), a.cur.net<0?'red':'gold')}
+      ${card('هامش الربح', annualMarginText(a), 'navy')}
     </div>
     ${head('الإيرادات والمصروفات بالشهر')}${annualChartSvg(a)}
     ${annualBestText(a) ? `<div class="hint" style="margin:8px 0;">${annualBestText(a)}</div>` : ''}
@@ -247,22 +241,19 @@ $('#btn-annual-print')?.addEventListener('click', ()=>{
 function annualExcelSheets(a){
   const obj = (cols, r, first)=> Object.assign({}, first, Object.fromEntries(cols.map(c=>[c[0], c[1](r)])));
   const matrix = (groups, head)=> groups.map(g=> Object.assign({ [head]:g.key }, Object.fromEntries(g.months.map((v,i)=>[MONTH_NAMES_AR_FULL[i], v])), { 'الإجمالي':g.amount }));
-  // مفاتيح نصية (وليس '2026') لأن المفاتيح الرقمية تقفز لأول عمود في الشيت
-  const cY = `سنة ${a.year}`, pY = `سنة ${a.year-1}`;
-  const cmp = (k,c,p)=>({ 'البند':k, [cY]:c, [pY]:p });
-  const pc = v=> v===null ? '' : roundMoney(v);
+  // مفتاح نصي (وليس '2026') لأن المفاتيح الرقمية تقفز لأول عمود في الشيت
+  const cell = (k,v)=>({ 'البند':k, [`سنة ${a.year}`]:v });
   const sections = annualDetailSections(a);
   const rowsOf = keys=> sections.filter(keys);
   const flat = (list, head)=> list.flatMap(s=> s.rows.map(r=> obj(s.cols, r, { [head]:s.title })));
   const isManual = s=> s.key==='manual' || s.key==='adj';
   return [
     ['ملخص السنة', [
-      cmp('الفترة', annualPeriodText(a), ''),
-      cmp('صافي الإيرادات', a.cur.rev, a.prev.rev), cmp('المصروفات', a.cur.exp, a.prev.exp), cmp('صافي الربح / (الخسارة)', a.cur.net, a.prev.net),
-      cmp('هامش الربح %', pc(a.margin), pc(a.prevMargin)),
-      cmp('المحصّل فعلياً من العملاء (يشمل الحقائب)', a.collected, ''),
-      ...a.boxes.map(b=>cmp('رصيد '+b.name, b.amount, '')), cmp('ديون العملاء', a.receivables, ''),
-      cmp('مسحوبات الشركاء', a.drawings, ''), cmp('شراء أصول ثابتة', a.assets, '')
+      cell('الفترة', annualPeriodText(a)), cell('صافي الإيرادات', a.cur.rev), cell('المصروفات', a.cur.exp),
+      cell('صافي الربح / (الخسارة)', a.cur.net), cell('هامش الربح %', a.margin===null ? '' : roundMoney(a.margin)),
+      cell('المحصّل فعلياً من العملاء (يشمل الحقائب)', a.collected),
+      ...a.boxes.map(b=>cell('رصيد '+b.name, b.amount)), cell('ديون العملاء', a.receivables),
+      cell('مسحوبات الشركاء', a.drawings), cell('شراء أصول ثابتة', a.assets)
     ]],
     ['بالشهر', [...a.months, { label:'إجمالي السنة', ...a.cur }].map(m=>({ 'الشهر':m.label, 'الإيرادات':m.rev, 'المصروفات':m.exp, 'الصافي':m.net }))],
     ['الإيرادات بالنوع والشهر', matrix(a.revenue, 'نوع الدورة')],
