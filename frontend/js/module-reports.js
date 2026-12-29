@@ -590,6 +590,7 @@ function renderReports(){
   drawBars('#chart-report-revenue-course', revenueByCourseType());
   // نفس تصنيف مصروفات قائمة الدخل (بدون تمويل الحقائب والمسحوبات والقروض والمرتجعات)
   const catTotals = expenseBreakdown(from, to);
+  if(typeof renderAnnualReport==='function') renderAnnualReport();
   drawBars('#chart-report-expense', Object.entries(catTotals).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k, Math.round(v*100)/100]));
 }
 /* مقبوضات/مدفوعات الصناديق في فترة التقارير (أساس نقدي) — نفس قاعدة رصيد الصناديق */
@@ -788,33 +789,53 @@ function loansPayableAsOf(asOf){
   return rows.filter(t=>t.type==='in').reduce((s,t)=>s+num(t.amount),0) - rows.filter(t=>t.type==='out').reduce((s,t)=>s+num(t.amount),0);
 }
 /* ---- القيود اليدوية: أصول ثابتة / إهلاك / التزامات ---- */
-function fixedAssetsTotalAsOf(asOf){ return journalUpTo(asOf).filter(j=>j.type==='fixedasset').reduce((s,j)=>s+num(j.amount),0); }
+/* الأصول = القيود اليدوية + مشتريات الأصول من الحركات المالية. المشترى الذي له قيد يدوي بنفس المبلغ
+   يُحسب مرة واحدة (كان القيد اليدوي هو الطريقة الوحيدة لإظهاره في الميزانية). */
+function fixedAssetsTotalAsOf(asOf){
+  const manual = journalUpTo(asOf).filter(j=>j.type==='fixedasset').map(j=>roundMoney(num(j.amount)));
+  const unmatched = manual.slice();
+  let sum = manual.reduce((a,b)=>a+b,0);
+  fixedAssetPurchaseRows(null, asOf).forEach(t=>{
+    const amt = roundMoney(num(t.amount));
+    const i = unmatched.indexOf(amt);
+    if(i>-1) unmatched.splice(i,1); else sum += amt;
+  });
+  return sum;
+}
 function depreciationTotalAsOf(asOf){ return journalUpTo(asOf).filter(j=>j.type==='depreciation').reduce((s,j)=>s+num(j.amount),0); }
 function accruedTotalAsOf(asOf){ return journalUpTo(asOf).filter(j=>j.type==='accrued').reduce((s,j)=>s+num(j.amount),0); }
 function otherLiabilityTotalAsOf(asOf){ return journalUpTo(asOf).filter(j=>j.type==='otherliability').reduce((s,j)=>s+num(j.amount),0); }
 
 /* ---- قائمة الدخل التشغيلية عن فترة (from..to)، مبنية على أساس الاستحقاق ---- */
+function revenueRows(from, to){ return clients.filter(c=>!c.cancelled && inRange(c.date, from, to)); }
 function revenueBreakdown(from, to){
-  const rows = clients.filter(c=>!c.cancelled && inRange(c.date, from, to));
+  const rows = revenueRows(from, to);
   const totals = {};
   rows.forEach(c=>{ const k = c.courseType || 'دخل دورات غير مصنّف'; totals[k] = (totals[k]||0) + centerIncome(c); });
   return totals;
 }
-function salesReturnsTotal(from, to){
-  return vaultTx.filter(t=>t.type==='out' && t.isReturn && inRange(t.date, from, to)).reduce((s,t)=>{
-    // تسجيل مردود لعميل يُحوّله تلقائياً إلى "ملغى" (module-finance.js) — وإيراد العميل الملغى
-    // مستبعد أصلاً من revenueBreakdown (الفلتر !c.cancelled). لو خصمنا مردوده هنا أيضاً
-    // كان صافي الإيراد يسجل سالباً بدل صفر (خصم مزدوج). نخصم فقط المرتجعات التي لا تُحسب
-    // قيمتها ضمن الإيرادات — أي المرتجع لعملاء غير ملغين، أو مرتجع بلا عميل مرتبط.
-    if(t.clientId){
-      const c = clients.find(x=>x.clientId===t.clientId);
-      if(c && c.cancelled) return s;
-    }
-    return s+num(t.amount);
-  },0);
+function salesReturnRows(from, to){
+  // تسجيل مردود لعميل يُحوّله تلقائياً إلى "ملغى" (module-finance.js) — وإيراد العميل الملغى
+  // مستبعد أصلاً من revenueBreakdown (الفلتر !c.cancelled). لو خصمنا مردوده هنا أيضاً
+  // كان صافي الإيراد يسجل سالباً بدل صفر (خصم مزدوج). نخصم فقط المرتجعات التي لا تُحسب
+  // قيمتها ضمن الإيرادات — أي المرتجع لعملاء غير ملغين، أو مرتجع بلا عميل مرتبط.
+  return vaultTx.filter(t=>{
+    if(!(t.type==='out' && t.isReturn && inRange(t.date, from, to))) return false;
+    if(!t.clientId) return true;
+    const c = clients.find(x=>x.clientId===t.clientId);
+    return !(c && c.cancelled);
+  });
+}
+function salesReturnsTotal(from, to){ return salesReturnRows(from, to).reduce((s,t)=>s+num(t.amount),0); }
+/* شراء أصل ثابت (أجهزة، أثاث) ليس مصروفاً تشغيلياً: يظهر أصلاً في الميزانية، ويدخل الربح عبر قيد الإهلاك فقط */
+function isFixedAssetPurchase(t){ return t.type==='out' && !t.isReturn && !t.bagStockRef && !isLoanTx(t) && /أصل ثابت|أصول ثابتة/.test(t.category||''); }
+function fixedAssetPurchaseRows(from, to){ return vaultTx.filter(t=> isFixedAssetPurchase(t) && inRange(t.date, from, to)); }
+function fixedAssetPurchasesTotal(from, to){ return fixedAssetPurchaseRows(from, to).reduce((s,t)=>s+num(t.amount),0); }
+function expenseRows(from, to){
+  return vaultTx.filter(t=>t.type==='out' && !t.bagStockRef && !t.isReturn && t.category!=='مسحوبات شركاء' && !isLoanTx(t) && !isFixedAssetPurchase(t) && inRange(t.date, from, to));
 }
 function expenseBreakdown(from, to){
-  const rows = vaultTx.filter(t=>t.type==='out' && !t.bagStockRef && !t.isReturn && t.category!=='مسحوبات شركاء' && !isLoanTx(t) && inRange(t.date, from, to));
+  const rows = expenseRows(from, to);
   const totals = {};
   rows.forEach(t=>{ const k = t.category || 'مصروفات أخرى'; totals[k] = (totals[k]||0) + num(t.amount); });
   return totals;
@@ -1263,6 +1284,8 @@ function renderIncomeStatementTable(from, to){
   if(rj) html += accRow('تسويات أخرى على الأرباح (قيد يدوي)', rj);
   html += accHeaderRow('');
   html += accRow('صافي الربح / (الخسارة) عن الفترة', netIncome, {total:true});
+  const assets = fixedAssetPurchasesTotal(from, to);
+  if(assets>0) html += accRow('للعلم: شراء أصول ثابتة (لا يدخل في المصروفات)', assets, {indent:true});
 
   $('#acc-income-table tbody').innerHTML = html;
   return { netRevenue, totalExpense: totalExpense+dep+acc, netIncome, grossRevenue };

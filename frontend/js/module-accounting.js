@@ -1410,7 +1410,7 @@ function buildAccountingAuditData(){
     roundMoney(Object.values(expenseBreakdown(null, asOf)).reduce((a,b)=>a+b,0)
       + journalInRange(null, asOf).filter(j=>j.type==='depreciation').reduce((s,j)=>s+num(j.amount),0)
       + journalInRange(null, asOf).filter(j=>j.type==='accrued').reduce((s,j)=>s+num(j.amount),0)),
-    'التشغيل نقدي للمصروفات (لا يشمل المشتريات الآجلة)، والقيد على أساس الاستحقاق');
+    'التشغيل نقدي للمصروفات (لا يشمل المشتريات الآجلة ولا شراء الأصول الثابتة)، والقيد على أساس الاستحقاق ويُدرج شراء الأصول ضمن 5000');
 
   push('حقوق الملكية (3000 + 3100)', roundMoney(-(deAccountBalanceByCode('3000', asOf) + deAccountBalanceByCode('3100', asOf))),
     buildBalanceSheet(asOf).totalEquity, 'التشغيل يحسب الملكية كرصيد مُستخرج (Plug) من الأصول − الخصوم');

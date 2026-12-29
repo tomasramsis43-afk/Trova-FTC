@@ -1714,6 +1714,17 @@
       </div>
     </div>
     <div id="report-studio"></div>
+    <div class="panel" id="annual-report-panel" style="margin-bottom:14px;">
+      <h3 style="margin:0 0 8px;">التقرير السنوي</h3>
+      <div class="toolbar">
+        <div class="field" style="max-width:140px;"><label for="annual-year">السنة</label><select id="annual-year"></select></div>
+        <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="annual-with-details" style="width:auto;" checked>طباعة تفاصيل كل العمليات</label>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-annual-xlsx">تصدير Excel</button>
+        <button type="button" class="btn btn-gold btn-sm" id="btn-annual-print">طباعة PDF</button>
+      </div>
+      <div id="annual-report-body"></div>
+    </div>
     <div class="panel" id="reports-email-panel" style="margin-bottom:14px;">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
         <h3 style="margin:0;">إرسال التقارير بالإيميل</h3>
@@ -3817,6 +3828,7 @@
 <script defer src="js/module-finance.js"></script>
 <script defer src="js/gsheet-workflow.js"></script>
 <script defer src="js/module-reports.js"></script>
+<script defer src="js/annual-report.js"></script>
 <script defer src="js/module-accounting.js"></script>
 <script defer src="js/module-courses.js"></script>
 <script defer src="js/module-companies.js"></script>
