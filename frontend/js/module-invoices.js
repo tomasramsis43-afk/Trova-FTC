@@ -956,6 +956,7 @@ function renderSettings(){
   loadWebauthnDevicesList();
   if(typeof window.gdriveRenderPanel === 'function') window.gdriveRenderPanel();
   if(typeof window.activityDigestRenderPanel === 'function') window.activityDigestRenderPanel();
+  if(typeof window.renderSecurityStoragePanel === 'function') window.renderSecurityStoragePanel();
 }
 const SERVER_ROLE_LABELS = { admin:'مدير', accountant:'محاسب', reception:'استقبال', staff:'موظف عام' };
 async function renderUsersList(){

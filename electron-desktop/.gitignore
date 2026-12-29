@@ -1,3 +1,7 @@
 node_modules/
 dist/
 app-assets/
+# حزمة وكيل أركان تُجهَّز وقت البناء عبر tools/prepare-agent-env.js (كبيرة الحجم ولا تُرفع للريبو)
+agent-env/node_modules/
+agent-env/deps/
+agent-env/browsers/

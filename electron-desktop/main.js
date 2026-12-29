@@ -2,8 +2,10 @@
  * FTC2 — نسخة سطح المكتب بالعمل الكامل دون إنترنت
  * -------------------------------------------------------------
  * البرنامج محلي بالكامل — لا سيرفر مركزي ولا مشاركة بين الأجهزة:
- *   - كل طلبات /api تُخدَم محلياً بواسطة local-api.js فوق ملفات JSON في
- *     مجلد بيانات المستخدم.
+ *   - كل طلبات /api تُخدَم محلياً بواسطة local-api.js فوق قاعدة SQLite محلية
+ *     (ftc2.sqlite) داخل مجلد بيانات المستخدم %LOCALAPPDATA%\FTC2\data، مع
+ *     ترحيل تلقائي لمرة واحدة من بيانات JSON القديمة دون حذفها.
+ *   - تحديث تلقائي مؤمّن من GitHub Releases عبر بيان موقّع Ed25519 (updater.js).
  *   - لا تنزيل/تحديث لملفات الواجهة من GitHub — الواجهة تُقرأ من app-assets
  *     المرفقة مع التطبيق مباشرة.
  *   - وكيل أركان يعمل محلياً إن كانت حزمته مرفقة، وجلب شيتات جوجل (/gsheet-csv)
@@ -19,8 +21,33 @@ const http = require('http');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 
-// Move writable user data into the program folder (C:\Program Files\FTC2\data)
-try { app.setPath('userData', 'C:/Program Files/FTC2/data'); } catch (e) {}
+// -------------------------------------------------------------------------------
+// نقل مجلد بيانات المستخدم إلى %LOCALAPPDATA%\FTC2 (بدلاً من Program Files)
+// المرحلة (أ) تُنفَّذ هنا قبل جاهزية Electron حتى لا تُنشئ Chromium ملفات فارغة
+// فوق بيانات قديمة؛ المرحلة (ب) تُنسخ فيها الإيصالات في الخلفية بعد اقلاع النافذة.
+// المصدر القديم لا يُحذف ولا يُعدَّل إطلاقاً (انظر data-relocation.js).
+// -------------------------------------------------------------------------------
+const {
+  resolveUserDataPlan,
+  syncMigratePhaseA,
+  startBackgroundReceiptsCopy,
+  getMigrationStatus,
+} = require('./data-relocation.js');
+const { createUpdater } = require('./updater.js');
+
+const userDataPlan = resolveUserDataPlan({ app, env: process.env, isPackaged: app.isPackaged, execPath: process.execPath });
+try { app.setPath('userData', userDataPlan.userDataDir); } catch (e) {}
+let legacyMigration = { plan: userDataPlan, status: null, phaseAResult: null, receiptsCopy: null };
+try {
+  fs.mkdirSync(userDataPlan.userDataDir, { recursive: true });
+  const phaseA = syncMigratePhaseA(userDataPlan, { log: (...a) => console.log('[FTC2][migration]', ...a) });
+  legacyMigration.status = getMigrationStatus(userDataPlan);
+  legacyMigration.phaseAResult = { status: phaseA.status, copied: phaseA.copied || 0, skipped: phaseA.skipped || 0, failed: phaseA.failed || 0, bytes: phaseA.bytes || 0 };
+} catch (e) {
+  console.error('[FTC2] تعذّر نقل بيانات المستخدم القديمة (المصدر لم يُمَس):', e);
+  legacyMigration.phaseAResult = { status: 'error', error: String((e && e.message) || e) };
+}
+const legacyReceiptsFallback = userDataPlan.legacyReceiptsDir;
 
 const PORT = 17532;
 const OFFLINE_STUB_MSG = 'هذه الميزة تتطلب اتصال إنترنت وغير متاحة في النسخة المحلية';
@@ -91,6 +118,8 @@ const createLocalApi = require('./local-api.js');
 
 let mainWindow;
 let dataDir;
+let localApiInstance = null;
+let updater = null;
 
 // ═══════════════════════════════════════════════════════════════
 // تذكّر بيانات الدخول على هذا الجهاز (اسم المستخدم + كلمة المرور)
@@ -199,6 +228,13 @@ function receiptsRoots() {
   if (custom) roots.push(custom);
   const def = defaultReceiptsDir();
   if (!roots.some(r => path.resolve(r).toLowerCase() === path.resolve(def).toLowerCase())) roots.push(def);
+  // أثناء نسخ الإيصالات إلى المجلد الجديد، نقرأ أيضاً من المجلد القديم (للقراءة فقط)
+  // حتى لا يختفي أي إيصال قبل اكتمال النسخ. الكتابة تظل دائماً في المجلد الجديد.
+  const receiptsDone = !!(legacyMigration.status && legacyMigration.status.receipts && legacyMigration.status.receipts.completedAt);
+  if (legacyReceiptsFallback && !receiptsDone && fs.existsSync(legacyReceiptsFallback) &&
+      !roots.some(r => path.resolve(r).toLowerCase() === path.resolve(legacyReceiptsFallback).toLowerCase())) {
+    roots.push(legacyReceiptsFallback);
+  }
   return roots;
 }
 
@@ -594,20 +630,18 @@ function persistReceipt(data) {
   // إن كانت هناك نسخة محلية لنفس الفاتورة/النوع، نكتب فوقها في مكانها بدل إنشاء نسخة ثانية.
   scanReceiptsIndex(false);
   const existing = findReceipt(invoice, clientId);
-  const roots = receiptsRoots();
   let root = receiptsBaseDir();
   let fileName = '';
   let filePath = '';
   let dir = '';
 
-  if (existing && existing.ext === cleanExt) {
-    const existingRoot = roots.find(r => isPathInside(r, existing.path));
-    if (existingRoot) {
-      root = existingRoot;
-      filePath = existing.path;
-      fileName = existing.fileName;
-      dir = path.dirname(filePath);
-    }
+  // لا نكتب فوق ملف داخل المجلد القديم (قد لا تملك العملية صلاحية الكتابة هناك،
+  // والمصدر القديم يجب أن يبقى دون تعديل) — الاستبدال في مكانه يتم فقط داخل
+  // مجلد الكتابة الحالي (المخصص من المستخدم أو %LOCALAPPDATA%\FTC2\arkkan-receipts).
+  if (existing && existing.ext === cleanExt && isPathInside(root, existing.path)) {
+    filePath = existing.path;
+    fileName = existing.fileName;
+    dir = path.dirname(filePath);
   }
 
   if (!filePath) {
@@ -2244,7 +2278,7 @@ function startLocalServer() {
     });
 
     // ---- واجهة الـ API المحلية بالكامل ----
-    srv.use(createLocalApi({ dataDir }));
+    srv.use((localApiInstance = createLocalApi({ dataDir })));
 
     // ---- Google Drive OAuth2 Callback Endpoint ----
     srv.get('/gdrive/callback', async (req, res) => {
@@ -2355,6 +2389,48 @@ function createWindow() {
   Menu.setApplicationMenu(null);
 }
 
+function emitToWindows(channel, payload) {
+  for (const w of BrowserWindow.getAllWindows()) {
+    try { if (!w.isDestroyed()) w.webContents.send(channel, payload); } catch (e) { /* تجاهل */ }
+  }
+}
+
+// -------------------------------------------------------------------------------
+// معلومات التطبيق/البيانات + التحديث التلقائي المؤمّن (IPC للواجهة)
+// -------------------------------------------------------------------------------
+function registerAppAndUpdateIpc() {
+  ipcMain.handle('ftc2-app:info', () => ({
+    ok: true,
+    version: app.getVersion(),
+    userDataDir: app.getPath('userData'),
+    dataDir,
+    legacyDir: userDataPlan.legacyDir || '',
+    migration: getMigrationStatus(userDataPlan),
+    phaseA: legacyMigration.phaseAResult,
+    versions: { electron: process.versions.electron, node: process.versions.node },
+  }));
+  ipcMain.handle('ftc2-app:open-data-folder', async () => {
+    try {
+      const err = await shell.openPath(dataDir);
+      return { ok: !err, error: err || null, path: dataDir };
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  });
+  ipcMain.handle('ftc2-app:open-user-data-folder', async () => {
+    try {
+      const dir = app.getPath('userData');
+      const err = await shell.openPath(dir);
+      return { ok: !err, error: err || null, path: dir };
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  });
+
+  const noUpdater = { status: 'error', error: 'وحدة التحديث غير مهيّأة', currentVersion: app.getVersion() };
+  ipcMain.handle('ftc2-updates:get-state', () => updater ? updater.getState() : noUpdater);
+  ipcMain.handle('ftc2-updates:check', () => updater ? updater.checkForUpdates({ manual: true }) : noUpdater);
+  ipcMain.handle('ftc2-updates:download', () => updater ? updater.downloadUpdate() : noUpdater);
+  ipcMain.handle('ftc2-updates:install', () => updater ? updater.installUpdate() : { ok: false, error: 'وحدة التحديث غير مهيّأة' });
+  ipcMain.handle('ftc2-updates:set-auto-check', (evt, enabled) => updater ? updater.setAutoCheck(enabled) : noUpdater);
+}
+
 const gotTheLock = app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
@@ -2375,10 +2451,32 @@ if (!gotTheLock) {
 
     registerLoginCredsIpc();
     registerReceiptsIpc();
+    registerAppAndUpdateIpc();
     migratePlaintextSecrets();
+
+    updater = createUpdater({
+      app,
+      userDataDir: app.getPath('userData'),
+      isPackaged: app.isPackaged,
+      emit: emitToWindows,
+    });
 
     await startLocalServer();
     createWindow();
+
+    // فحص تلقائي مؤمّن بعد 10 ثوانٍ ثم كل 6 ساعات (التثبيت يتطلب ضغطة المستخدم)
+    updater.startAutoCheck();
+
+    // المرحلة (ب): نسخ الإيصالات في الخلفية مع بقاء المجلد القديم مصدر قراءة احتياطي
+    legacyMigration.status = getMigrationStatus(userDataPlan);
+    legacyMigration.receiptsCopy = startBackgroundReceiptsCopy(userDataPlan, {
+      log: (...a) => console.log('[FTC2][migration]', ...a),
+      onProgress: (p) => emitToWindows('ftc2-app:migration-progress', p),
+      onDone: (st) => {
+        legacyMigration.status = st;
+        emitToWindows('ftc2-app:migration-progress', st);
+      },
+    });
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -2394,5 +2492,9 @@ if (!gotTheLock) {
     if (process.platform !== 'darwin') app.quit();
   });
 
-  app.on('before-quit', () => arkkanStopAgent());
+  app.on('before-quit', () => {
+    arkkanStopAgent();
+    if (updater) updater.dispose();
+    if (localApiInstance && localApiInstance.closeStorage) localApiInstance.closeStorage();
+  });
 }

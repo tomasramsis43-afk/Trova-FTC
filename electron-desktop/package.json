@@ -1,12 +1,12 @@
 {
     "name":  "ftc2-desktop",
-    "version":  "1.1.8",
+    "version":  "1.1.9",
     "description":  "برنامج إدارة المركز - تطبيق سطح المكتب",
     "main":  "main.js",
     "author":  "FTC2",
     "scripts":  {
                     "start":  "electron .",
-                    "predist":  "node -e \"const fs=require(\u0027fs\u0027); const path=require(\u0027path\u0027); const src=path.join(__dirname,\u0027..\u0027,\u0027frontend\u0027); const dest=path.join(__dirname,\u0027app-assets\u0027); fs.cpSync(src,dest,{recursive:true}); console.log(\u0027app-assets synced\u0027)\"",
+                    "predist":  "node ../tools/prepare-agent-env.js && node -e \"const fs=require(\u0027fs\u0027); const path=require(\u0027path\u0027); const src=path.join(__dirname,\u0027..\u0027,\u0027frontend\u0027); const dest=path.join(__dirname,\u0027app-assets\u0027); fs.cpSync(src,dest,{recursive:true}); console.log(\u0027app-assets synced\u0027)\"",
                     "sign-updates":  "node ../tools/update-signing.js sign",
                     "dist":  "npm run predist \u0026\u0026 electron-builder --win nsis"
                 },
@@ -33,6 +33,9 @@
                   "files":  [
                                 "main.js",
                                 "local-api.js",
+                                "sqlite-store.js",
+                                "data-relocation.js",
+                                "updater.js",
                                 "preload.js",
                                 "update-pubkey.pem",
                                 "vendor/**/*",
@@ -76,7 +79,8 @@
                                "oneClick":  false,
                                "allowToChangeInstallationDirectory":  true,
                                "createDesktopShortcut":  true,
-                               "createStartMenuShortcut":  true
+                               "createStartMenuShortcut":  true,
+                                "artifactName":  "FTC2.Setup.${version}.exe"
                            }
               }
 }

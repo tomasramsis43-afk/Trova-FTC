@@ -6,6 +6,8 @@ on:
     paths:
       - 'electron-desktop/**'
       - 'frontend/**'
+      - 'tools/update-signing.js'
+      - 'tools/prepare-agent-env.js'
       - '.github/workflows/build-electron.yml'
   workflow_dispatch:
 
@@ -38,9 +40,30 @@ jobs:
         working-directory: electron-desktop
         run: npm install
 
+      - name: Cache Playwright browsers (Arkkan agent)
+        uses: actions/cache@v4
+        with:
+          path: electron-desktop/agent-env/browsers
+          key: playwright-browsers-${{ runner.os }}-${{ hashFiles('electron-desktop/agent-env/package-lock.json') }}
+
+      # يحمّل playwright + Chromium داخل electron-desktop/agent-env حتى يُضمَّن الوكيل كاملاً
+      # في المثبّت (resources/agent-env) وتعمل خاصية الجلب من أركان بعد أي إعادة تثبيت.
+      - name: Prepare Arkkan agent runtime
+        run: node tools/prepare-agent-env.js
+
       - name: Build Windows installer
         working-directory: electron-desktop
         run: npx electron-builder --win nsis --publish never
+
+      - name: Sign release manifest (latest.json)
+        shell: pwsh
+        env:
+          UPDATE_PRIVATE_KEY: ${{ secrets.UPDATE_PRIVATE_KEY }}
+        run: |
+          if (-not $env:UPDATE_PRIVATE_KEY) {
+            throw 'السرّ UPDATE_PRIVATE_KEY مطلوب لتوقيع latest.json للتحديث التلقائي المؤمّن.'
+          }
+          node tools/update-signing.js release-manifest electron-desktop/dist
 
       - name: Get version
         id: version
@@ -66,7 +89,10 @@ jobs:
             
             ### التثبيت
             حمّل ملف `FTC2-Setup.exe` وشغّله على جهازك.
-          files: electron-desktop/dist/*.exe
+            النسخ المثبّتة من v1.1.9 أو أحدث يمكنها التحديث تلقائياً من شاشة «الإعدادات ← تحديث البرنامج» بعد التحقق من التوقيع والبصمة.
+          files: |
+            electron-desktop/dist/*.exe
+            electron-desktop/dist/latest.json
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

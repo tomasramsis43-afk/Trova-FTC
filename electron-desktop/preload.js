@@ -35,10 +35,38 @@ const receiptApi = {
   clearReceiptsFolder: () => ipcRenderer.invoke('ftc2-receipts:clear-folder'),
 };
 
+const appApi = {
+  // معلومات التطبيق ومجلد البيانات ونقل البيانات من Program Files
+  getAppInfo: () => ipcRenderer.invoke('ftc2-app:info'),
+  openDataFolder: () => ipcRenderer.invoke('ftc2-app:open-data-folder'),
+  openUserDataFolder: () => ipcRenderer.invoke('ftc2-app:open-user-data-folder'),
+  onMigrationProgress: (cb) => {
+    if (typeof cb !== 'function') return () => {};
+    const handler = (event, data) => cb(data);
+    ipcRenderer.on('ftc2-app:migration-progress', handler);
+    return () => { try { ipcRenderer.removeListener('ftc2-app:migration-progress', handler); } catch (e) {} };
+  },
+};
+
+const updatesApi = {
+  // التحديث التلقائي المؤمّن
+  getState: () => ipcRenderer.invoke('ftc2-updates:get-state'),
+  check: () => ipcRenderer.invoke('ftc2-updates:check'),
+  download: () => ipcRenderer.invoke('ftc2-updates:download'),
+  install: () => ipcRenderer.invoke('ftc2-updates:install'),
+  setAutoCheck: (enabled) => ipcRenderer.invoke('ftc2-updates:set-auto-check', enabled),
+  onStatus: (cb) => {
+    if (typeof cb !== 'function') return () => {};
+    const handler = (event, data) => cb(data);
+    ipcRenderer.on('ftc2-updates:status', handler);
+    return () => { try { ipcRenderer.removeListener('ftc2-updates:status', handler); } catch (e) {} };
+  },
+};
+
 contextBridge.exposeInMainWorld('desktopAPI', Object.assign({
   getLoginCreds: () => ipcRenderer.invoke('ftc2-creds:get'),
   saveLoginCreds: (username, password) => ipcRenderer.invoke('ftc2-creds:save', username, password),
   clearLoginCreds: () => ipcRenderer.invoke('ftc2-creds:clear'),
-}, receiptApi));
+}, receiptApi, appApi, { updates: updatesApi, app: appApi }));
 
 contextBridge.exposeInMainWorld('electronAPI', receiptApi);

@@ -2484,6 +2484,47 @@
         <div id="server-backups-list"><div class="hint hint-info">اضغط "تحديث" لعرض النسخ المحفوظة على السيرفر</div></div>
       </div>
     </div>
+    <div class="panel" id="panel-security-storage" style="border-right:4px solid var(--success, #16a34a);">
+      <h3 style="margin:0 0 4px;"><span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg></span> حزمة الأمان — التخزين المحلي والنسخ التلقائية</h3>
+      <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 12px;">البيانات محفوظة الآن في قاعدة <b>SQLite</b> داخل مجلد بيانات المستخدم (<b class="mono" dir="ltr">%LOCALAPPDATA%\FTC2\data</b>) بدلاً من مجلد التثبيت، مع نسخ احتياطي محلي تلقائي كل 24 ساعة واسترجاع آمن يحفظ نسخة من الوضع الحالي قبل أي استرجاع. ملفات البيانات القديمة والإيصالات نُسخت ولم يُحذف أي منها.</p>
+      <div class="hint hint-info" id="local-storage-info" style="margin-top:0;">جارٍ قراءة حالة التخزين المحلي...</div>
+      <div class="hint hint-info" id="data-migration-status" style="margin-top:6px; display:none;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+        <button class="btn btn-gold btn-sm" id="btn-local-backup-now">💾 إنشاء نسخة محلية الآن</button>
+        <button class="btn btn-ghost btn-sm" id="btn-refresh-local-backups">🔄 تحديث القائمة</button>
+        <button class="btn btn-ghost btn-sm" id="btn-open-data-folder">📂 فتح مجلد البيانات</button>
+      </div>
+      <div style="margin-top:14px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+          <b style="font-size:13.5px;">النسخ المحلية (لقطة كاملة لقاعدة البيانات)</b>
+        </div>
+        <div id="local-backups-list"><div class="hint hint-info">اضغط "تحديث القائمة" لعرض النسخ المحلية</div></div>
+      </div>
+      <div class="hint hint-warn" style="margin-top:8px;">استرجاع أي نسخة يستبدل البيانات الحالية بتلك النسخة، ويُنشئ تلقائياً نسخة أمان من الوضع الحالي قبل الاسترجاع للرجوع إليها. لا يحذف الاسترجاع الإيصالات ولا ملفات الترخيص أو التوكنات.</div>
+    </div>
+    <div class="panel" id="panel-app-updates" style="border-right:4px solid var(--brand-primary, #2563eb);">
+      <h3 style="margin:0 0 4px;"><span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></span> تحديث البرنامج</h3>
+      <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 12px;">التحديثات تُنزَّل من إصدارات GitHub الرسمية فقط، ولا تُقبل إلا بعد التحقق من <b>التوقيع الرقمي</b> و<b>بصمة SHA-256</b> لملف المثبّت. لا يُثبَّت أي تحديث دون موافقتك.</p>
+      <div class="formgrid" style="margin-bottom:10px; align-items:end;">
+        <div class="field">
+          <label><input type="checkbox" id="set-auto-check-updates" style="width:auto; margin-left:6px;">فحص التحديثات تلقائياً عند التشغيل وكل 6 ساعات</label>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btn-save-auto-check">حفظ الإعداد</button>
+      </div>
+      <div class="hint hint-info" id="update-status-text">الإصدار الحالي: —</div>
+      <div id="update-progress-wrap" style="display:none; margin-top:10px;">
+        <div style="height:8px; background:var(--surface-alt); border-radius:999px; overflow:hidden;">
+          <div id="update-progress-bar" style="height:100%; width:0%; background:var(--brand-primary); transition:width .25s;"></div>
+        </div>
+        <div id="update-progress-text" class="hint hint-info" style="margin-top:4px;"></div>
+      </div>
+      <div id="update-notes" class="hint hint-info" style="margin-top:8px; white-space:pre-wrap; display:none;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+        <button class="btn btn-gold btn-sm" id="btn-check-updates">🔍 فحص التحديثات الآن</button>
+        <button class="btn btn-ghost btn-sm" id="btn-download-update" disabled>⬇️ تنزيل التحديث</button>
+        <button class="btn btn-ghost btn-sm" id="btn-install-update" disabled>⚙️ تثبيت التحديث وإعادة التشغيل</button>
+      </div>
+    </div>
     <div class="panel" id="arkkan-receipts-panel" style="border-right:4px solid var(--brand-secondary, #34afa3);">
       <h3 style="margin:0 0 4px;"><span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg></span> إيصالات أركان (جلب وطباعة وتحميل)</h3>
       <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 12px;">الميزة تعمل دائماً: القائمة المنسدلة على أرقام الفواتير تتيح الطباعة والمعاينة والتحميل والتحديث اليدوي. الزر أدناه يتحكم في <b>الجلب التلقائي/الجماعي</b> فقط (عند المزامنة أو البحث الجماعي) لتوفير الموارد — القائمة اليدوية تظل متاحة في كل الأحوال.</p>
@@ -3793,6 +3834,7 @@
 <script defer src="js/grid-enhancements.js"></script>
 <script defer src="js/panel-collapse.js"></script>
 <script defer src="js/onboarding.js"></script>
+<script defer src="js/app-security-updates.js"></script>
 <script defer src="js/app-boot.js"></script>
 <script defer src="js/login-fx.js"></script>
 <script defer src="js/boot.js"></script>

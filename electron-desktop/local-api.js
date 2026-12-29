@@ -3,8 +3,9 @@
  * -------------------------------------------------------------
  * هذا الملف يعيد تنفيذ واجهة الـ API التي يحتاجها البرنامج (نفس العقود
  * والمسارات وأشكال JSON الخاصة بالسيرفر السحابي الأصلي) لكن البيانات كلها
- * تُخزَّن في ملفات JSON على قرص الجهاز نفسه داخل مجلد بيانات المستخدم،
- * فلا يوجد أي اتصال بشبكة Render أو أي سحابة أو إنترنت.
+ * تُخزَّن في قاعدة بيانات SQLite محلية (ftc2.sqlite) داخل مجلد بيانات
+ * المستخدم — انظر sqlite-store.js — مع الحفاظ على نفس أشكال البيانات في
+ * الذاكرة، فلا يوجد أي اتصال بشبكة Render أو أي سحابة أو إنترنت.
  *
  * أرقام النسخ (version) و آلية التعارض 409 مُعاد تنفيذها كما هي، حتى تعمل
  * كل طبقة المزامنة في الواجهة بلا أي تعديل.
@@ -13,6 +14,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { createSqliteStore, SNAPSHOT_RETENTION } = require('./sqlite-store.js');
 
 const ALLOWED_COLLECTIONS = [
   'bagStock', 'vaultTx', 'deletedVaultTx', 'vaultDenomTx', 'bankStatementRows',
@@ -50,84 +52,43 @@ module.exports = function createLocalApi(opts) {
   fs.mkdirSync(recordsDir, { recursive: true });
 
   // ------------------------------------------------------------------
-  // طبقة التخزين: ملف JSON لكل مخزن + كتابة ذرّية (temp -> fsync -> rename)
+  // طبقة التخزين: SQLite محلية (ftc2.sqlite) عبر node:sqlite المدمج.
+  //   * ترحيل تلقائي مرة واحدة من ملفات JSON القديمة (بدون حذفها).
+  //   * كتابة الصفوف المعدّلة فقط داخل معاملات ذرّية.
+  //   * نسخ احتياطية محلية تلقائية (لقطات SQLite) مع استرجاع آمن.
+  // كل التفاصيل في sqlite-store.js.
   // ------------------------------------------------------------------
-  // مشاكل كانت هنا:
-  //   * أي خطأ في قراءة ملف كان يُعيد {} بصمت، فتقلع النسخة بقاعدة فاضية
-  //     وأول كتابة تطمس الملف التالف نهائياً (فقدان بيانات كامل بهدوء).
-  //   * لا fsync قبل الـ rename، فانقطاع الكهرباء قد يُبقي ملفاً فارغاً.
   const corruptionWarnings = [];
-
-  function preserveCorruptFile(file, reason) {
-    const backup = file + '.corrupt-' + new Date().toISOString().replace(/[:.]/g, '-');
-    try { fs.copyFileSync(file, backup); } catch (e) { /* لا شيء إضافي يمكن فعله */ }
-    corruptionWarnings.push({
-      file: path.basename(file),
-      backup: path.basename(backup),
-      reason: String(reason || ''),
-      at: nowIso(),
-    });
-    console.error('[FTC2] ' + reason + ' — احتُفظ بنسخة من الملف في: ' + backup);
-  }
-
-  function readJson(file, def) {
-    let raw;
-    try {
-      raw = fs.readFileSync(file, 'utf8');
-    } catch (e) {
-      if (e && e.code !== 'ENOENT') preserveCorruptFile(file, 'تعذّرت قراءة الملف: ' + ((e && e.message) || e));
-      return def;
-    }
-    if (!raw || !raw.trim()) return def;
-    try {
-      return JSON.parse(raw);
-    } catch (e) {
-      preserveCorruptFile(file, 'ملف بيانات تالف: ' + ((e && e.message) || e));
-      return def;
-    }
-  }
-
-  function writeJson(file, obj) {
-    const tmp = file + '.tmp';
-    const data = JSON.stringify(obj);
-    const fd = fs.openSync(tmp, 'w');
-    try {
-      fs.writeFileSync(fd, data, 'utf8');
-      fs.fsyncSync(fd);
-    } finally {
-      try { fs.closeSync(fd); } catch (e) {}
-    }
-    fs.renameSync(tmp, file);
-  }
-
-  const F = {
-    kv:        path.join(dataDir, 'kv.json'),
-    clients:   path.join(dataDir, 'client-records.json'),
-    users:     path.join(dataDir, 'users.json'),
-    sessions:  path.join(dataDir, 'sessions.json'),
-    backups:   path.join(dataDir, 'backups.json'),
-    roles:     path.join(dataDir, 'role-permissions.json'),
-    history:   path.join(dataDir, 'login-history.json'),
-    license:   path.join(dataDir, 'license.json'),
-  };
-  const collFile = (c) => path.join(recordsDir, c + '.json');
+  const autoBackupHours = Number(process.env.FTC2_AUTO_BACKUP_HOURS) > 0 ? Number(process.env.FTC2_AUTO_BACKUP_HOURS) : undefined;
+  const sqlite = createSqliteStore({
+    dataDir,
+    collections: ALLOWED_COLLECTIONS,
+    warnings: corruptionWarnings,
+    autoSnapshotHours: autoBackupHours,
+  });
+  const loaded = sqlite.loadAll();
 
   const db = {
-    kv: readJson(F.kv, {}),
-    clients: readJson(F.clients, {}),
-    users: readJson(F.users, {}),
-    sessions: readJson(F.sessions, {}),
-    backups: readJson(F.backups, []),
-    roles: readJson(F.roles, null),
-    history: readJson(F.history, []),
-    license: readJson(F.license, null),
+    kv: loaded.kv,
+    clients: null, // يُربط أدناه بخريطة متتبعة (Proxy) تكتب الصفوف المعدّلة فقط
+    users: loaded.users,
+    sessions: loaded.sessions,
+    backups: loaded.backups,
+    roles: loaded.roles,
+    history: loaded.history,
+    license: loaded.license,
   };
 
-  // تهيئة أولية: مستخدم أدمن افتراضي + صلاحيات الأدوار الافتراضية
-  if (!db.roles) { db.roles = JSON.parse(JSON.stringify(DEFAULT_ROLE_PERMISSIONS)); writeJson(F.roles, db.roles); }
-  if (!Object.keys(db.users).length) {
-    db.users[DEFAULT_ADMIN.username] = makeUser(DEFAULT_ADMIN.username, DEFAULT_ADMIN.password, DEFAULT_ADMIN.displayName, 'admin', '');
-    writeJson(F.users, db.users);
+  // خرائط متتبعة: كل تصنيف سجلات + العملاء. أي تعديل/حذف لسجل يُسجَّل تلقائياً
+  // ليُكتب هو فقط عند الحفظ بدلاً من إعادة كتابة الملف كاملاً.
+  const clientsTracked = sqlite.createTrackedMap(loaded.clients, (upserts, deletes) => sqlite.flushClients(upserts, deletes));
+  db.clients = clientsTracked.proxy;
+  const trackedCollections = {};
+  const collections = {};
+  for (const c of ALLOWED_COLLECTIONS) {
+    const tracked = sqlite.createTrackedMap(loaded.collections[c] || {}, (upserts, deletes) => sqlite.flushRecords(c, upserts, deletes));
+    trackedCollections[c] = tracked;
+    collections[c] = tracked.proxy;
   }
 
   // كان المعرّف يُحسب بعدد المستخدمين، فتتكرر المعرّفات بعد أي حذف.
@@ -156,16 +117,43 @@ module.exports = function createLocalApi(opts) {
     };
   }
 
-  const saveKv = () => writeJson(F.kv, db.kv);
-  const saveClients = () => writeJson(F.clients, db.clients);
-  const saveUsers = () => writeJson(F.users, db.users);
-  const saveSessions = () => writeJson(F.sessions, db.sessions);
-  const saveBackups = () => writeJson(F.backups, db.backups);
+  const saveKv = () => sqlite.syncKv(db.kv);
+  const saveClients = () => clientsTracked.flush();
+  const saveUsers = () => sqlite.syncUsers(db.users);
+  const saveSessions = () => sqlite.syncSessions(db.sessions);
+  const saveCollection = (c) => trackedCollections[c].flush();
 
-  // تحميل كل تصنيفات السجلات من القرص عند الإقلاع
-  const collections = {};
-  for (const c of ALLOWED_COLLECTIONS) collections[c] = readJson(collFile(c), {});
-  const saveCollection = (c) => writeJson(collFile(c), collections[c] || {});
+  // تهيئة أولية: مستخدم أدمن افتراضي + صلاحيات الأدوار الافتراضية (أو إصلاح غيابها بعد استرجاع)
+  function ensureDefaults() {
+    if (!db.kv || typeof db.kv !== 'object') db.kv = {};
+    if (!db.users || typeof db.users !== 'object') db.users = {};
+    if (!db.sessions || typeof db.sessions !== 'object') db.sessions = {};
+    if (!Array.isArray(db.backups)) db.backups = [];
+    if (!Array.isArray(db.history)) db.history = [];
+    if (!db.roles) {
+      db.roles = JSON.parse(JSON.stringify(DEFAULT_ROLE_PERMISSIONS));
+      sqlite.saveRoles(db.roles);
+    }
+    if (!Object.keys(db.users).length) {
+      db.users[DEFAULT_ADMIN.username] = makeUser(DEFAULT_ADMIN.username, DEFAULT_ADMIN.password, DEFAULT_ADMIN.displayName, 'admin', '');
+      sqlite.syncUsers(db.users);
+    }
+  }
+  ensureDefaults();
+
+  // إعادة تحميل كل الذاكرة من قاعدة البيانات (بعد استرجاع لقطة محلية) مع إبقاء نفس كائنات Proxy
+  function applyLoadedData(data) {
+    db.kv = (data && data.kv) || {};
+    db.users = (data && data.users) || {};
+    db.sessions = (data && data.sessions) || {};
+    db.backups = (data && data.backups) || [];
+    db.roles = (data && data.roles) || null;
+    db.history = (data && data.history) || [];
+    db.license = (data && data.license) || null;
+    clientsTracked.replaceAll((data && data.clients) || {});
+    for (const c of ALLOWED_COLLECTIONS) trackedCollections[c].replaceAll((data && data.collections && data.collections[c]) || {});
+    ensureDefaults();
+  }
 
   // ------------------------------------------------------------------
   // بث الأحداث اللحظية (SSE) — نسخة محلية بسيطة
@@ -267,9 +255,10 @@ module.exports = function createLocalApi(opts) {
     };
   }
   function logLogin(username, role, ip, success) {
-    db.history.push({ username, role, ip_address: ip || '127.0.0.1', device_info: 'تطبيق سطح المكتب', logged_in_at: nowIso(), success: !!success });
+    const entry = { username, role, ip_address: ip || '127.0.0.1', device_info: 'تطبيق سطح المكتب', logged_in_at: nowIso(), success: !!success };
+    db.history.push(entry);
     if (db.history.length > 1500) db.history = db.history.slice(-1000);
-    writeJson(F.history, db.history);
+    try { sqlite.appendHistory(entry, 1500); } catch (e) { console.error('[FTC2] تعذّر تسجيل محاولة الدخول:', e); }
   }
 
   // تنظيف الجلسات المنتهية مرة عند الإقلاع.
@@ -354,7 +343,7 @@ module.exports = function createLocalApi(opts) {
     if (!db.license) {
       const encKey = crypto.pbkdf2Sync(normalized, LIC_PREFIX, 150000, 32, 'sha256').toString('base64');
       db.license = { key: normalized, encKey, clientId: 'LOCAL-' + sha256hex(normalized).slice(0, 12).toUpperCase(), createdAt: nowIso() };
-      writeJson(F.license, db.license);
+      sqlite.saveLicense(db.license);
     } else if (db.license.key !== normalized) {
       return res.status(200).json({
         valid: false,
@@ -530,7 +519,7 @@ module.exports = function createLocalApi(opts) {
       clean[role] = list;
     }
     db.roles = clean;
-    writeJson(F.roles, db.roles);
+    sqlite.saveRoles(db.roles);
     res.json({ rolePermissions: db.roles });
   });
 
@@ -739,7 +728,6 @@ module.exports = function createLocalApi(opts) {
   router.put('/api/records/:collection/:id', requireAuth, (req, res) => {
     const collection = req.params.collection;
     if (!checkCollection(req, res)) return;
-    if (!collections[collection]) collections[collection] = {};
     const out = putRecord(collections[collection], collection, req.params.id, req.body || {}, req.auth, () => saveCollection(collection));
     if (out.status === 200) broadcast(collection, req.auth.username);
     res.status(out.status).json(out.json);
@@ -788,7 +776,6 @@ module.exports = function createLocalApi(opts) {
     if (!Array.isArray(records) || !records.length || records.length > 5000) {
       return res.status(400).json({ error: 'عدد السجلات غير صالح' });
     }
-    if (!collections[collection]) collections[collection] = {};
     let migrated = 0;
     const conflicts = [];
     for (const item of records) {
@@ -831,7 +818,7 @@ module.exports = function createLocalApi(opts) {
   router.delete('/api/records/:collection', requireAuth, requireRole('admin'), (req, res) => {
     const collection = req.params.collection;
     if (!ALLOWED_COLLECTIONS.includes(collection)) return res.status(400).json({ error: 'اسم تصنيف بيانات غير صحيح' });
-    collections[collection] = {};
+    trackedCollections[collection].clear();
     saveCollection(collection);
     broadcast(collection, req.auth.username);
     res.json({ deleted: true });
@@ -938,7 +925,7 @@ module.exports = function createLocalApi(opts) {
     res.json({ deleted, skipped });
   });
   router.delete('/api/client-records', requireAuth, requireRole('admin'), (req, res) => {
-    db.clients = {};
+    clientsTracked.clear();
     saveClients(); broadcast('clients', req.auth.username);
     res.json({ deleted: true });
   });
@@ -981,8 +968,15 @@ module.exports = function createLocalApi(opts) {
     const id = randomId();
     const rec = { id, kind, enc, size_bytes: Buffer.byteLength(enc, 'utf8'), created_by: req.auth.username, created_at: nowIso() };
     db.backups.push(rec);
-    if (db.backups.length > 30) db.backups = db.backups.slice(-30);
-    saveBackups();
+    // حد 30 نسخة مشفّرة كما كان؛ الأقدم تُحذف من القاعدة فقط (وليس أي ملف مستخدم)
+    const removedIds = [];
+    if (db.backups.length > 30) {
+      const dropped = db.backups.slice(0, db.backups.length - 30);
+      for (const d of dropped) removedIds.push(d.id);
+      db.backups = db.backups.slice(-30);
+    }
+    sqlite.insertBackup(rec);
+    sqlite.deleteBackups(removedIds);
     res.json({ id, createdAt: rec.created_at });
   });
   router.get('/api/backups/:id', requireAuth, requireRole('admin'), (req, res) => {
@@ -992,8 +986,60 @@ module.exports = function createLocalApi(opts) {
   });
   router.delete('/api/backups/:id', requireAuth, requireRole('admin'), (req, res) => {
     db.backups = (db.backups || []).filter(x => x.id !== req.params.id);
-    saveBackups();
+    sqlite.deleteBackups([req.params.id]);
     res.json({ deleted: true });
+  });
+
+  // ===================== النسخ الاحتياطية المحلية (لقطات SQLite) =====================
+  // لقطة كاملة لقاعدة البيانات ftc2.sqlite داخل data/backups/db — تعمل حتى لو
+  // كانت الواجهة/المتصفح لا يستطيعان إنشاء نسخة مشفّرة (مثلاً مساحة ممتلئة).
+  router.get('/api/local-backups', requireAuth, requireRole('admin'), (req, res) => {
+    res.json({ backups: sqlite.listSnapshots(), retention: SNAPSHOT_RETENTION, storage: sqlite.info() });
+  });
+  router.post('/api/local-backups', requireAuth, requireRole('admin'), (req, res) => {
+    const kind = (req.body && req.body.kind) === 'auto' ? 'auto' : 'manual';
+    try {
+      const backup = sqlite.snapshot(kind);
+      res.json({ backup, backups: sqlite.listSnapshots(), storage: sqlite.info() });
+    } catch (e) {
+      res.status(500).json({ error: 'تعذّر إنشاء النسخة الاحتياطية المحلية: ' + ((e && e.message) || e) });
+    }
+  });
+  router.post('/api/local-backups/:id/restore', requireAuth, requireRole('admin'), (req, res) => {
+    const auth = req.auth;
+    const keepSession = db.sessions[auth.token] ? JSON.parse(JSON.stringify(db.sessions[auth.token])) : null;
+    const keepUser = db.users[auth.username] ? JSON.parse(JSON.stringify(db.users[auth.username])) : null;
+    let out;
+    try {
+      out = sqlite.restoreSnapshot(String(req.params.id || ''));
+    } catch (e) {
+      return res.status(400).json({ error: (e && e.message) || String(e) });
+    }
+    applyLoadedData(out.data);
+    // إبقاء جلسة الأدمن الحالية صالحة بعد الاسترجاع حتى لا يُطرد المستخدم من الشاشة
+    if (keepSession && !db.sessions[auth.token]) db.sessions[auth.token] = keepSession;
+    if (keepUser && !db.users[auth.username]) db.users[auth.username] = keepUser;
+    try {
+      sqlite.syncSessions(db.sessions);
+      sqlite.syncUsers(db.users);
+    } catch (e) { console.error('[FTC2] تعذّر حفظ الجلسة بعد الاسترجاع:', e); }
+    // إبلاغ كل الواجهات المفتوحة أن البيانات تغيّرت بالكامل
+    try { for (const c of ALLOWED_COLLECTIONS) broadcast(c, auth.username); broadcast('clients', auth.username); } catch (e) { /* تجاهل */ }
+    res.json({
+      ok: true,
+      restoredFrom: out.restoredFrom,
+      safetyBackup: out.safetyBackup,
+      backups: sqlite.listSnapshots(),
+      storage: sqlite.info(),
+    });
+  });
+  router.delete('/api/local-backups/:id', requireAuth, requireRole('admin'), (req, res) => {
+    try {
+      const out = sqlite.deleteSnapshot(String(req.params.id || ''));
+      res.json({ deleted: true, id: out.id, backups: sqlite.listSnapshots() });
+    } catch (e) {
+      res.status(400).json({ error: (e && e.message) || String(e) });
+    }
   });
 
   // ===================== البث اللحظي =====================
@@ -1023,10 +1069,20 @@ module.exports = function createLocalApi(opts) {
     db: true,
     dataWarnings: corruptionWarnings.length,
     warnings: corruptionWarnings,
+    storage: sqlite.info(),
   }));
 
   // أي مسار /api غير معروف
   router.use('/api', (req, res) => res.status(404).json({ error: 'المسار غير موجود' }));
+
+  // جدولة اللقطات التلقائية (عند الإقلاع إن لم توجد لقطة خلال 24 ساعة، ثم فحص دوري)
+  try { sqlite.startAutoSnapshots(); } catch (e) { console.error('[FTC2] تعذّر بدء النسخ الاحتياطي التلقائي:', e); }
+
+  // يُستدعى من main.js عند إغلاق البرنامج لإغلاق قاعدة البيانات بشكل نظيف (checkpoint)
+  router.closeStorage = () => {
+    try { sqlite.stopAutoSnapshots(); } catch (e) { /* تجاهل */ }
+    try { sqlite.close(); } catch (e) { /* تجاهل */ }
+  };
 
   return router;
 };
