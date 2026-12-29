@@ -386,7 +386,7 @@ body.dark-theme .login-logo-panel img.trova-mark { content: url('assets/img/trov
 .lfx-orb.o2 { background: rgba(77, 163, 255, .22); }
 
 /* ───────────────────────────── 7) Floating bottom dock (Trova Hospital shell) ───────────────────────────── */
-.fdock { position: fixed; inset-inline: 0; bottom: 14px; z-index: 900; display: none; justify-content: center; pointer-events: none; }
+.fdock { position: fixed; inset-inline: 0; bottom: 14px; z-index: 46; display: none; justify-content: center; pointer-events: none; }
 .fdock[hidden] { display: none !important; }
 @media not all and (max-width: 900px) {
   .fdock:not([hidden]) { display: flex; }
