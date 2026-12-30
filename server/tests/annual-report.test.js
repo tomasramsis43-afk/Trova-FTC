@@ -68,3 +68,48 @@ test('الأصول الثابتة: المشترى الذي له قيد يدوي 
   const withManual = { ...DATA, journalEntries: [{ type:'fixedasset', date:'2025-06-10', amount:5000 }, { type:'fixedasset', date:'2025-06-11', amount:800 }] };
   assert.equal(env(withManual).fixedAssetsTotalAsOf('2025-12-31'), 5800);
 });
+
+const PERIOD = {
+  ...DATA,
+  settings: { bagPrice: 100 },
+  clients: [
+    ...DATA.clients,
+    { clientId:'6', name:'مخزون', date:'2025-02-01', bagPurchaseDate:'2025-03-02', bagSource:'stock' },
+    { clientId:'7', name:'قديم', date:'2024-12-01', bagSource:'stock' },
+    { clientId:'8', name:'مباشر', date:'2025-03-03', bagSource:'buy', bagStatus:'purchased', bagPrice:120 }
+  ],
+  bagStock: [
+    { id:'s1', type:'deposit', date:'2024-11-01', qty:5, unitPrice:100 },
+    { id:'s2', type:'deposit', date:'2025-03-01', qty:10, unitPrice:100 },
+    { id:'s3', type:'withdraw', date:'2025-04-01', qty:-2, unitPrice:100 },
+    { id:'s4', type:'issue', date:'2025-03-02', qty:-1 }
+  ],
+  vaultTx: [
+    { id:'i1', type:'in', date:'2025-01-05', amount:300, clientId:'1' },
+    { id:'i2', type:'in', date:'2025-01-06', amount:200, destination:'bank', companyTransferId:'t' },
+    { id:'i3', type:'in', date:'2025-01-31', amount:150, destination:'network', clientId:'2' },
+    { id:'i4', type:'in', date:'2025-01-07', amount:1000, destination:'vault' },
+    { id:'i5', type:'in', date:'2025-02-01', amount:80, destination:'bank', clientId:'1' },
+    { id:'i6', type:'in', date:'2025-01-08', amount:40, destination:'other', clientId:'1' }
+  ]
+};
+
+test('التقرير الشهري: حدود الشهر والمقبوضات حسب الحساب', () => {
+  const ctx = env(PERIOD), a = ctx.buildAnnualReport(2025, '2026-12-29', 1);
+  assert.deepEqual([a.from, a.to, a.partial, a.months.length], ['2025-01-01', '2025-01-31', false, 1]);
+  const t = a.accounts.totals;
+  assert.deepEqual([t.vault, t.bank, t.network, t.clients, t.other], [300, 200, 150, 650, 1000]);
+  assert.equal(a.accounts.outside, 40);
+  assert.equal(ctx.annualRange(2028, '2030-01-01', 2).to, '2028-02-29');
+  assert.equal(ctx.annualRange(2026, '2026-06-15', 6).partial, true);
+  const year = ctx.buildAnnualReport(2025, '2026-12-29');
+  assert.equal(year.accounts.months.reduce((s, m) => s + m.clients, 0), year.accounts.totals.clients);
+});
+test('تقرير الحقائب: أول الفترة + الإضافة - السحب - الصرف = آخر الفترة', () => {
+  const ctx = env(PERIOD), y = ctx.buildAnnualReport(2025, '2026-12-29').bags;
+  assert.deepEqual([y.opening, y.added, y.withdrawn, y.delivered, y.closing], [4, 10, 2, 1, 11]);
+  assert.deepEqual([y.spent, y.directCount, y.directAmount], [800, 1, 120]);
+  assert.equal(y.months[11].closing, y.closing);
+  const march = ctx.buildAnnualReport(2025, '2026-12-29', 3).bags;
+  assert.deepEqual([march.opening, march.added, march.delivered, march.closing], [4, 10, 1, 13]);
+});

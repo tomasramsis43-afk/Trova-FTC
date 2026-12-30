@@ -1,6 +1,66 @@
 /* ================= المشتريات (موردون + فواتير شراء) ================= */
 // معدل الضريبة مركزي في core-utils.js (VAT_RATE) — أي تعديل على المعدل يُطبَّق هنا تلقائياً
 function purchaseTax(subtotal){ return subtotal * VAT_RATE; }
+/* ---------------- مطابقة المشتريات مع الخارج من الخزنة/البنك/الشبكة ----------------
+   أي صادر بتصنيف «مشتريات» سُجّل من الحركات المالية وليس له فاتورة يظهر هنا كصف (بدون نسخ بيانات:
+   يُقرأ من الحركة نفسها، فأي تعديل أو إلغاء لها ينعكس فوراً). لا تُحسب له ضريبة مدخلات ولا يدخل
+   الإقرار الضريبي إلا بعد إضافة تفاصيل الفاتورة. */
+function vaultOnlyPurchaseRows(){
+  const linked = new Set(purchases.map(p=>p.vaultTxId).filter(Boolean));
+  return vaultTx.filter(t=>t.type==='out' && !t.isReturn && !t.bagStockRef && t.category==='مشتريات' && !linked.has(t.id))
+    .map(t=>{
+      const name = t.recipientName || t.manual || '';
+      const sup = suppliers.find(s=>s.name===name);
+      return { id:'vt:'+t.id, fromVault:true, vaultTxId:t.id, supplierId:sup?sup.id:'', supplierName:name,
+        invoiceNo:t.referenceNo || t.networkInvoice || '', date:t.date, items:[], subtotal:num(t.amount), taxAmount:0, total:num(t.amount),
+        method:t.method || destLabel(t.destination||'vault'), status:'paid', notes:t.notes || '', createdAt:t.createdAt };
+    });
+}
+function allPurchaseRows(){ return purchases.concat(vaultOnlyPurchaseRows()); }
+
+/* تعديل/إلغاء حركة مرتبطة بفاتورة شراء من شاشة الحركات المالية ينعكس على الفاتورة.
+   الإلغاء يُعرف من سجل الحركات الملغاة فقط (غياب الحركة وحده قد يكون تحميلاً ناقصاً). */
+function applyVaultChangesToPurchases(editedTxId){
+  const changed = [];
+  purchases.forEach(p=>{
+    if(!p.vaultTxId) return;
+    const t = vaultTx.find(x=>x.id===p.vaultTxId);
+    if(!t){
+      // نُبقي رقم الحركة: لو أُرجعت (تراجع) تعود الفاتورة مدفوعة تلقائياً
+      if(p.status==='paid' && deletedVaultTx.some(x=>x.id===p.vaultTxId)){ p.status = 'unpaid'; p.vaultCancelled = true; changed.push(p); }
+      return;
+    }
+    const restored = !!p.vaultCancelled;
+    if(restored){ p.status = 'paid'; delete p.vaultCancelled; }
+    const amount = num(t.amount);
+    const amountChanged = Math.abs(amount - num(p.total)) > 0.01;
+    const method = t.method || p.method;
+    // الحركة المعدَّلة نفسها يُعاد ترحيل قيدها دائماً (قد يتغيّر الحساب فقط)
+    if(!restored && !amountChanged && t.date===p.date && method===p.method && t.id!==editedTxId) return;
+    if(amountChanged){
+      const ratio = num(p.total)>0 ? amount/num(p.total) : 0;
+      p.taxAmount = roundMoney(num(p.taxAmount)*ratio);
+      p.subtotal = roundMoney(amount - p.taxAmount);
+      p.total = amount;
+      // الأصناف تتبع المبلغ حتى لا يُرجع تعديل الفاتورة لاحقاً المبلغ القديم
+      if(ratio>0) (p.items||[]).forEach(it=>{ it.price = num(it.price)*ratio; });
+    }
+    p.date = t.date; p.method = method;
+    changed.push(p);
+  });
+  return changed;
+}
+async function syncPurchasesFromVault(editedTxId){
+  const changed = applyVaultChangesToPurchases(editedTxId);
+  if(changed.length){
+    const ids = new Set(changed.map(p=>p.id));
+    journalDE = journalDE.filter(e=>!ids.has(e.sourcePurchaseId));
+    changed.forEach(p=>{ p.linkedDEId = null; autoPostPurchase(p); });
+    await savePurchases();
+    await saveJournalDE();
+  }
+  renderPurchases();
+}
 function purchaseMatchesFilters(p){
   const q = ($('#purchase-search')?.value||'').trim().toLowerCase();
   const supVals = selectedFilterValues($('#purchase-supplier-filter'));
@@ -20,7 +80,7 @@ function purchaseMatchesFilters(p){
 }
 function supplierTotalsMap(){
   const map = {};
-  purchases.forEach(p=>{ map[p.supplierId] = (map[p.supplierId]||0) + num(p.total); });
+  allPurchaseRows().forEach(p=>{ map[p.supplierId] = (map[p.supplierId]||0) + num(p.total); });
   return map;
 }
 function renderPurchaseCards(){
@@ -28,10 +88,11 @@ function renderPurchaseCards(){
   // تصنيف مشتريات أول ساعات الشهر إلى الشهر السابق.
   const now = new Date();
   const ym = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
-  const thisMonth = purchases.filter(p=>(p.date||'').slice(0,7)===ym).reduce((s,p)=>s+num(p.total),0);
+  const all = allPurchaseRows();
+  const thisMonth = all.filter(p=>(p.date||'').slice(0,7)===ym).reduce((s,p)=>s+num(p.total),0);
   const unpaid = purchases.filter(p=>p.status==='unpaid');
   const unpaidTotal = unpaid.reduce((s,p)=>s+num(p.total),0);
-  const allTotal = purchases.reduce((s,p)=>s+num(p.total),0);
+  const allTotal = all.reduce((s,p)=>s+num(p.total),0);
   const el = $('#purchase-cards');
   if(!el) return;
   el.innerHTML = `
@@ -75,20 +136,20 @@ function populatePurchaseSupplierSelects(){
 function renderPurchasesTable(){
   const body = $('#purchases-body');
   if(!body) return;
-  const rows = purchases.filter(purchaseMatchesFilters).sort((a,b)=> (b.date||'').localeCompare(a.date||'') || (b.createdAt||0)-(a.createdAt||0));
+  const rows = allPurchaseRows().filter(purchaseMatchesFilters).sort((a,b)=> (b.date||'').localeCompare(a.date||'') || (b.createdAt||0)-(a.createdAt||0));
   body.innerHTML = rows.map(p=>`
     <tr>
       <td class="mono" data-label="التاريخ">${escapeHtml(p.date||'—')}</td>
       <td data-label="المورد">${escapeHtml(p.supplierName||'—')}</td>
       <td class="mono" data-label="رقم الفاتورة">${escapeHtml(p.invoiceNo||'—')}</td>
       <td data-label="المرفق">${p.attachment ? `<button class="btn btn-ghost btn-sm" data-view-attachment="${p.id}">📎 عرض</button>` : `<span style="color:var(--text-muted); font-size:12px;">—</span>`}</td>
-      <td data-label="الأصناف"><button class="btn btn-ghost btn-sm" data-view-items="${p.id}">عرض (${(p.items||[]).length})</button></td>
+      <td data-label="الأصناف">${p.fromVault ? '<span style="color:var(--text-muted); font-size:12px;">من الحركات المالية</span>' : `<button class="btn btn-ghost btn-sm" data-view-items="${p.id}">عرض (${(p.items||[]).length})</button>`}</td>
       <td class="mono" data-label="الإجمالي">${fmt(num(p.total))} ﷼</td>
       <td data-label="طريقة الدفع">${escapeHtml(p.method||'—')}</td>
       <td data-label="الحالة"><span class="stamp ${p.status==='paid'?'paid':'owe'}">${p.status==='paid'?'مدفوعة':'غير مدفوعة'}</span></td>
       <td class="card-full" data-label="">
-        <button class="btn btn-ghost btn-sm" data-edit-purchase="${p.id}">تعديل</button>
-        <button class="btn btn-danger btn-sm" data-del-purchase="${p.id}">حذف</button>
+        ${p.fromVault ? `<button class="btn btn-ghost btn-sm" data-adopt-tx="${p.vaultTxId}">أضف تفاصيل الفاتورة</button>` : `<button class="btn btn-ghost btn-sm" data-edit-purchase="${p.id}">تعديل</button>
+        <button class="btn btn-danger btn-sm" data-del-purchase="${p.id}">حذف</button>`}
       </td>
     </tr>
   `).join('') || `<tr><td colspan="9" style="text-align:center; color:var(--text-muted); padding:20px;">لا توجد فواتير مشتريات مطابقة</td></tr>`;
@@ -310,8 +371,10 @@ $('#pu-toggle-preview')?.addEventListener('click', ()=>{
 $('#purchase-form')?.addEventListener('input', ()=>{
   if($('#pu-doc-preview')?.style.display === '') updatePurchaseTotalDisplay();
 });
-function openPurchaseModal(id){
+let adoptingVaultId = null; // حركة صادر موجودة تُضاف لها تفاصيل فاتورة (بدل إنشاء حركة جديدة)
+function openPurchaseModal(id, adoptTxId){
   editingPurchaseId = id || null;
+  adoptingVaultId = adoptTxId || null;
   const p = id ? purchases.find(x=>x.id===id) : null;
   $('#purchase-modal-title').textContent = p ? 'تعديل فاتورة شراء' : 'فاتورة شراء جديدة';
   $('#pu-items').innerHTML = '';
@@ -329,6 +392,16 @@ function openPurchaseModal(id){
   updatePurchaseAttachmentPreview();
   if(p && p.items && p.items.length) p.items.forEach(it=> addPurchaseItemRow(it));
   else addPurchaseItemRow();
+  const adopt = adoptTxId ? vaultOnlyPurchaseRows().find(r=>r.vaultTxId===adoptTxId) : null;
+  if(adopt){
+    $('#pu-supplier').value = adopt.supplierId; // لا يطابق مورداً مسجّلاً؟ يبقى فارغاً ليختاره المستخدم
+    $('#pu-date').value = adopt.date || todayISO();
+    $('#pu-invoiceno').value = adopt.invoiceNo;
+    if(settings.channels.some(c=>c.name===adopt.method)) $('#pu-method').value = adopt.method;
+    $('#pu-notes').value = adopt.notes;
+    $('#pu-items').innerHTML = '';
+    addPurchaseItemRow({ name:'مشتريات', qty:1, price:netFromGross(adopt.total) });
+  }
   updatePurchaseTotalDisplay();
   $('#purchase-overlay').classList.add('show');
 }
@@ -487,23 +560,46 @@ $('#purchase-form')?.addEventListener('submit', async e=>{
   }
   const subtotal = items.reduce((s,it)=>s+it.qty*it.price,0);
   const taxAmount = purchaseTax(subtotal);
-  const total = subtotal + taxAmount;
+  const total = roundMoney(subtotal + taxAmount);
   const date = $('#pu-date').value || todayISO();
   const method = $('#pu-method').value;
   const status = $('#pu-status').value;
   const invoiceNo = $('#pu-invoiceno').value.trim();
   const notes = $('#pu-notes').value.trim();
 
+  const adoptTx = adoptingVaultId ? vaultTx.find(t=>t.id===adoptingVaultId) : null;
+  if(adoptingVaultId){
+    if(!adoptTx){ showToast('الحركة المالية لم تعد موجودة'); return; }
+    if(status!=='paid'){ showToast('المبلغ خرج فعلاً من الحساب — الفاتورة يجب أن تكون مدفوعة'); return; }
+    if(Math.abs(total - num(adoptTx.amount)) > 0.02){ showToast(`إجمالي الفاتورة (${fmt(total)}) لا يطابق المبلغ الخارج (${fmt(num(adoptTx.amount))})`); return; }
+  }
   const existing = editingPurchaseId ? purchases.find(x=>x.id===editingPurchaseId) : null;
-  if(existing && existing.vaultTxId){
+  // فاتورة مربوطة بحركة سُجّلت من الحركات المالية: نحدّث الحركة نفسها ولا نحذفها
+  const adoptedTx = (existing && existing.vaultTxId && !String(existing.vaultTxId).startsWith('purchase_')) ? vaultTx.find(t=>t.id===existing.vaultTxId) : null;
+  if(adoptedTx && status!=='paid'){ showToast('هذه الفاتورة مربوطة بمبلغ خرج فعلاً — ألغِ الحركة من الحركات المالية أولاً'); return; }
+  if(adoptTx && typeof isDateLocked==='function' && (isDateLocked(date) || isDateLocked(adoptTx.date))){ vaultLockToast(); return; }
+  if(existing && existing.vaultTxId && !adoptedTx){
     vaultTx = vaultTx.filter(t=>t.id!==existing.vaultTxId);
   }
 
   let vaultTxId = '';
-  if(status==='paid'){
+  if(adoptTx){
+    // نربط الفاتورة بنفس الحركة (بلا حركة ثانية)، ونزيل قيدها المزدوج المستقل حتى لا يُحسب مرتين
+    vaultTxId = adoptTx.id;
+    journalDE = journalDE.filter(e=>e.sourceVaultId!==adoptTx.id);
+  } else if(adoptedTx){
+    const chan = settings.channels.find(c=>c.name===method);
+    const before = { ...adoptedTx }; delete before.history;
+    if(method!==existing.method && chan) adoptedTx.destination = chan.dest==='other' ? 'vault' : chan.dest;
+    Object.assign(adoptedTx, {date, amount: total, method});
+    const after = { ...adoptedTx }; delete after.history;
+    pushVaultTxHistory(adoptedTx, before, after);
+    vaultTxId = adoptedTx.id;
+  } else if(status==='paid'){
     const chan = settings.channels.find(c=>c.name===method);
     const dest = chan ? (chan.dest==='other' ? 'vault' : chan.dest) : 'vault';
     vaultTxId = 'purchase_'+(existing?.id || uid());
+    if(deletedVaultTx.some(t=>t.id===vaultTxId)) vaultTxId = 'purchase_'+uid(); // لا نعيد استخدام رقم حركة ملغاة
     vaultTx.push({
       id: vaultTxId,
       seq: allocVaultSeq(dest),
@@ -544,6 +640,7 @@ $('#purchase-form')?.addEventListener('submit', async e=>{
   }
 
   if(existing){
+    delete existing.vaultCancelled;
     Object.assign(existing, {supplierId, supplierName: supplier.name, invoiceNo, date, items, subtotal, taxAmount, total, method, status, notes, vaultTxId, attachment: attachmentMeta});
     // تعديل فاتورة موجودة: القيد المزدوج المُرحَّل سابقاً أصبح قديماً (المبالغ/التاريخ تغيّرت) —
     // نحذفه ونعيد ترحيله من القيم الجديدة بدل تركه يعرض المبالغ القديمة في دفتر الأستاذ.
@@ -577,7 +674,7 @@ $('#purchase-form')?.addEventListener('submit', async e=>{
 });
 
 $('#btn-export-purchases')?.addEventListener('click', ()=>{
-  const rows = purchases.filter(purchaseMatchesFilters).map(p=>({
+  const rows = allPurchaseRows().filter(purchaseMatchesFilters).map(p=>({
     'التاريخ': p.date, 'المورد': p.supplierName, 'رقم الفاتورة': p.invoiceNo,
     'الأصناف': (p.items||[]).map(i=>`${i.name} (${i.qty} × ${i.price})`).join(' | '),
     'الإجمالي قبل الضريبة': num(p.subtotal ?? netFromGross(p.total)),
@@ -642,6 +739,8 @@ document.addEventListener('click', async e=>{
     showToast('تم حذف المورد');
     return;
   }
+  const adoptBtn = e.target.closest('[data-adopt-tx]');
+  if(adoptBtn){ openPurchaseModal(null, adoptBtn.dataset.adoptTx); return; }
   const editP = e.target.closest('[data-edit-purchase]');
   if(editP){ openPurchaseModal(editP.dataset.editPurchase); return; }
   const delP = e.target.closest('[data-del-purchase]');
@@ -649,8 +748,10 @@ document.addEventListener('click', async e=>{
     const id = delP.dataset.delPurchase;
     const p = purchases.find(x=>x.id===id);
     if(!p) return;
-    if(!await customConfirm(`حذف فاتورة الشراء رقم "${p.invoiceNo||'—'}" من ${p.supplierName}؟${p.vaultTxId ? ' سيتم أيضاً حذف حركة الخزنة المرتبطة بها.' : ''}`)) return;
-    if(p.vaultTxId){
+    const ownTx = String(p.vaultTxId||'').startsWith('purchase_'); // حركة أنشأتها الفاتورة نفسها
+    const note = !p.vaultTxId ? '' : ownTx ? ' سيتم أيضاً حذف حركة الخزنة المرتبطة بها.' : ' حركة الصرف المسجّلة من الحركات المالية ستبقى (لإلغائها استخدم الحركات المالية).';
+    if(!await customConfirm(`حذف فاتورة الشراء رقم "${p.invoiceNo||'—'}" من ${p.supplierName}؟${note}`)) return;
+    if(ownTx){
       vaultTx = vaultTx.filter(t=>t.id!==p.vaultTxId);
       await saveVaultTx();
       if(typeof renderVault==='function') renderVault();

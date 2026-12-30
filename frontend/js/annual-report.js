@@ -4,11 +4,69 @@
    كل الأرقام من نفس مصدر قائمة الدخل (pnlData وصفوفها revenueRows/expenseRows/salesReturnRows)
    فلا يظهر رقمان مختلفان لنفس السنة، ومجموع التفاصيل يساوي الإجمالي دائماً.
    ============================================================ */
-function annualRange(year, today){
-  const y = Number(year), t = today || todayISO();
-  const partial = String(y) === t.slice(0,4) && t.slice(5) !== '12-31';
-  const to = partial ? t : `${y}-12-31`;
-  return { from:`${y}-01-01`, to, partial };
+/* month = 0 أو فارغ → السنة كاملة، وإلا الشهر المطلوب (1..12) */
+function annualRange(year, today, month){
+  const y = Number(year), m = Number(month) || 0, t = today || todayISO();
+  const mm = String(m).padStart(2,'0');
+  const from = m ? `${y}-${mm}-01` : `${y}-01-01`;
+  const end = m ? `${y}-${mm}-${String(new Date(y, m, 0).getDate()).padStart(2,'0')}` : `${y}-12-31`;
+  const partial = t >= from && t < end;
+  return { from, to: partial ? t : end, partial };
+}
+
+/* ---------------- المقبوضات حسب الحساب (خزنة / بنك / شبكة) ----------------
+   على أساس تاريخ دخول الفلوس وليس تاريخ تسجيل المتدرب. العملاء = قيود بعميل أو حوالة شركة،
+   وما عداها (رأس مال / قروض) يظهر في عمود منفصل حتى لا يختلط بالإيراد. */
+function annualAccounts(from, to){
+  const zero = ()=>({ ...Object.fromEntries(CASH_BOXES.map(b=>[b.dest,0])), clients:0, other:0 });
+  const months = new Map(), totals = zero();
+  let unsettled = 0, outside = 0;
+  vaultTx.forEach(t=>{
+    if(t.type!=='in' || !inRange(t.date, from, to)) return;
+    const dest = t.destination || 'vault', amt = num(t.amount);
+    if(!CASH_BOXES.some(b=>b.dest===dest)){ outside += amt; return; }
+    if(!vaultTxCountsTowardBalance(t)){ unsettled += amt; return; }
+    const m = Number(String(t.date||'').slice(5,7));
+    if(!months.has(m)) months.set(m, zero());
+    const isClient = !!(t.clientId || t.companyTransferId);
+    [months.get(m), totals].forEach(r=>{ if(isClient){ r[dest] += amt; r.clients += amt; } else r.other += amt; });
+  });
+  const round = r=> Object.fromEntries(Object.entries(r).map(([k,v])=>[k, roundMoney(v)]));
+  return {
+    months:[...months].sort((a,b)=>a[0]-b[0]).map(([m,r])=>({ label:MONTH_NAMES_AR_FULL[m-1], ...round(r) })),
+    totals:round(totals), unsettled:roundMoney(unsettled), outside:roundMoney(outside)
+  };
+}
+
+/* ---------------- تقرير الحقائب من مخزون الحقائب ----------------
+   نفس منطق «المخزون الحالي» في شاشة الحقائب (bagStockTotals): حركات التمويل ناقص المصروف للعملاء. */
+function annualBags(from, to){
+  const pending = b=> typeof isBagStockRecordPending==='function' && isBagStockRecordPending(b);
+  const funding = bagStock.filter(b=>b.type!=='issue' && !pending(b));
+  const issued = clients.filter(c=>c.bagSource==='stock' && !c.suspended)
+    .map(c=>({ date:c.bagPurchaseDate || c.date || '', name:c.name, invoice:c.invoice }));
+  const qty = rows=> rows.reduce((s,x)=>s+num(x.qty),0);
+  const byDate = (a,b)=> String(a.date||'').localeCompare(String(b.date||''));
+  const moves = funding.filter(b=>inRange(b.date, from, to)).sort(byDate);
+  const delivered = issued.filter(x=>inRange(x.date, from, to)).sort(byDate);
+  const opening = qty(funding.filter(b=>(b.date||'')<from)) - issued.filter(x=>x.date<from).length;
+  const added = qty(moves.filter(b=>num(b.qty)>0)), withdrawn = -qty(moves.filter(b=>num(b.qty)<0));
+  const direct = clients.filter(c=>c.bagSource==='buy' && c.bagStatus==='purchased' && !c.suspended && inRange(c.bagPurchaseDate || c.date, from, to));
+  let running = opening;
+  const months = [];
+  for(let m = Number(from.slice(5,7)); m <= Number(to.slice(5,7)); m++){
+    const same = x=> Number(String(x.date||'').slice(5,7))===m;
+    const mm = moves.filter(same), add = qty(mm.filter(b=>num(b.qty)>0)), out = -qty(mm.filter(b=>num(b.qty)<0));
+    const del = delivered.filter(same).length, start = running;
+    running += add - out - del;
+    months.push({ label:MONTH_NAMES_AR_FULL[m-1], opening:start, added:add, withdrawn:out, delivered:del, closing:running });
+  }
+  return {
+    opening, added, withdrawn, delivered:delivered.length, closing: opening + added - withdrawn - delivered.length,
+    spent: roundMoney(moves.reduce((s,x)=>s+num(x.qty)*num(x.unitPrice),0)),
+    directCount: direct.length, directAmount: roundMoney(direct.reduce((s,c)=>s+num(c.bagPrice),0)),
+    months, moves, deliveredRows:delivered
+  };
 }
 function annualGroup(rows, keyOf, amountOf){
   const map = new Map();
@@ -23,15 +81,15 @@ function annualGroup(rows, keyOf, amountOf){
   return [...map.values()].map(g=>({ ...g, amount:roundMoney(g.amount), months:g.months.map(roundMoney), rows:g.rows.slice().sort(byDate) }))
     .sort((a,b)=>b.amount-a.amount);
 }
-function buildAnnualReport(year, today){
-  const y = Number(year), r = annualRange(y, today);
+function buildAnnualReport(year, today, month){
+  const y = Number(year), mon = Number(month) || 0, r = annualRange(y, today, mon);
   const pick = (from,to)=>{
     const d = pnlData(from, to);
     return { rev:roundMoney(d.netRevenue), exp:roundMoney(d.totalExpense + d.dep + d.acc), net:roundMoney(d.netIncome), d };
   };
   const cur = pick(r.from, r.to);
   const months = [];
-  for(let m=1; m<=12; m++){
+  for(let m = mon || 1; m <= (mon || 12); m++){
     const key = `${y}-${String(m).padStart(2,'0')}`;
     if(`${key}-01` > r.to) break;
     const end = `${key}-31` > r.to ? r.to : `${key}-31`;
@@ -42,13 +100,14 @@ function buildAnnualReport(year, today){
     const part = months.slice(i*3, i*3+3), sum = k=> roundMoney(part.reduce((s,m)=>s+m[k],0));
     return { label, rev:sum('rev'), exp:sum('exp'), net:sum('net'), has:part.length>0 };
   }).filter(q=>q.has);
+  const periodName = mon ? `${MONTH_NAMES_AR_FULL[mon-1]} ${y}` : `سنة ${y}`;
   const active = months.filter(m=>m.rev || m.exp);
   const best = active.length ? active.reduce((a,b)=> b.net>a.net ? b : a) : null;
   const worst = active.length>1 ? active.reduce((a,b)=> b.net<a.net ? b : a) : null;
   const cf = buildCashFlowStatement(r.from, r.to);
   const manual = journalInRange(r.from, r.to).filter(j=>['depreciation','accrued','readj'].includes(j.type));
   return {
-    year:y, ...r, cur, months, quarters, best, worst, manual,
+    year:y, month:mon, periodName, accounts:annualAccounts(r.from, r.to), bags:annualBags(r.from, r.to), ...r, cur, months, quarters, best, worst, manual,
     margin: cur.rev>0 ? cur.net/cur.rev*100 : null,
     revenue: annualGroup(revenueRows(r.from, r.to), c=>c.courseType || 'دخل دورات غير مصنّف', centerIncome),
     returnRows: salesReturnRows(r.from, r.to),
@@ -103,12 +162,12 @@ function annualDetailSections(a){
 
 /* ---------------- مكوّنات العرض ---------------- */
 function annualPeriodText(a){
-  return `من ${formatDateDisplay(a.from)} إلى ${formatDateDisplay(a.to)}${a.partial ? ' (السنة لم تكتمل)' : ''}`;
+  return `من ${formatDateDisplay(a.from)} إلى ${formatDateDisplay(a.to)}${a.partial ? ' (الفترة لم تكتمل)' : ''}`;
 }
 function annualMarginText(a){ return a.margin===null ? '—' : a.margin.toFixed(1)+'%'; }
 function annualSummaryTable(a){
   const row = (label,v)=>`<tr><td>${label}</td><td class="mono">${v}</td></tr>`;
-  return `<table><thead><tr><th>البند</th><th>سنة ${a.year}</th></tr></thead><tbody>
+  return `<table><thead><tr><th>البند</th><th>${a.periodName}</th></tr></thead><tbody>
     ${row('صافي الإيرادات', fmt(a.cur.rev))}${row('المصروفات', fmt(a.cur.exp))}
     ${row('<b>صافي الربح / (الخسارة)</b>', fmt(a.cur.net))}${row('هامش الربح', annualMarginText(a))}
   </tbody></table>`;
@@ -136,6 +195,37 @@ function annualPositionTable(a){
     ${tr('ديون العملاء', a.receivables)}${tr('مسحوبات الشركاء خلال الفترة', a.drawings)}${tr('شراء أصول ثابتة خلال الفترة', a.assets)}
   </tbody></table>`;
 }
+function annualAccountsTable(a){
+  const ac = a.accounts, t = ac.totals, showOther = !!t.other;
+  const cells = r=> CASH_BOXES.map(b=>`<td class="mono">${fmt(r[b.dest])}</td>`).join('') + `<td class="mono">${fmt(r.clients)}</td>` + (showOther ? `<td class="mono">${fmt(r.other)}</td>` : '');
+  const row = (r,label,bold)=>`<tr${bold?' style="font-weight:800;"':''}><td>${label}</td>${cells(r)}</tr>`;
+  const notes = [
+    ac.unsettled && `كاش استقبال لم يُسوَّ بعد (غير محسوب): ${fmt(ac.unsettled)}`,
+    ac.outside && `مدفوع خارج الخزنة/البنك/الشبكة (غير محسوب): ${fmt(ac.outside)}`
+  ].filter(Boolean).join(' · ');
+  return `<table><thead><tr><th>الشهر</th>${CASH_BOXES.map(b=>`<th>${escapeHtml(b.name)}</th>`).join('')}<th>إجمالي من العملاء</th>${showOther?'<th>وارد آخر (رأس مال / قروض)</th>':''}</tr></thead><tbody>
+    ${a.month ? '' : ac.months.map(m=>row(m, m.label)).join('')}${row(t, a.month ? a.periodName : 'الإجمالي', true)}
+  </tbody></table>${notes ? `<div style="font-size:12px; margin:6px 0;">${notes}</div>` : ''}`;
+}
+function annualBagsSummaryTable(a){
+  const b = a.bags, row = (k,v)=>`<tr><td>${k}</td><td class="mono">${v}</td></tr>`;
+  return `<table><thead><tr><th>البند</th><th>${a.periodName}</th></tr></thead><tbody>
+    ${row('رصيد المخزون أول الفترة (حقيبة)', b.opening)}${row('حقائب أُضيفت للمخزون', b.added)}${b.withdrawn ? row('حقائب سُحبت من المخزون', b.withdrawn) : ''}
+    ${row('حقائب صُرفت للمتدربين من المخزون', b.delivered)}${row('<b>رصيد المخزون آخر الفترة</b>', `<b>${b.closing}</b>`)}
+    ${row('صافي المصروف على المخزون', fmt(b.spent))}${row('حقائب اشتُريت مباشرة للمتدربين', `${b.directCount} (${fmt(b.directAmount)})`)}
+  </tbody></table>`;
+}
+function annualBagsMonthsTable(a){
+  if(a.month) return '';
+  return `<table><thead><tr><th>الشهر</th><th>أول الشهر</th><th>أُضيف</th><th>سُحب</th><th>صُرف</th><th>آخر الشهر</th></tr></thead><tbody>
+    ${a.bags.months.map(m=>`<tr><td>${m.label}</td><td class="mono">${m.opening}</td><td class="mono">${m.added}</td><td class="mono">${m.withdrawn}</td><td class="mono">${m.delivered}</td><td class="mono">${m.closing}</td></tr>`).join('')}
+  </tbody></table>`;
+}
+const ANNUAL_BAG_MOVE_COLS = [
+  ['التاريخ', b=>formatDateDisplay(b.date)||''], ['النوع', b=>b.type==='withdraw'?'سحب':(b.type==='deposit'?'إيداع':'إضافة يدوية')],
+  ['عدد الحقائب', b=>String(num(b.qty))], ['ملاحظات', b=>b.notes||''], ['المبلغ', b=>roundMoney(num(b.qty)*num(b.unitPrice))]
+];
+const ANNUAL_BAG_ISSUE_COLS = [['التاريخ', x=>formatDateDisplay(x.date)||''], ['المتدرب', x=>x.name||''], ['رقم الفاتورة', x=>x.invoice||'']];
 /* أعمدة شهرية بألوان ثابتة حتى تصلح للشاشة والطباعة معاً، والشهور من اليمين لليسار */
 function annualChartSvg(a){
   if(!a.months.some(m=>m.rev || m.exp)) return '';
@@ -166,13 +256,17 @@ function annualBestText(a){
 /* ---------------- الشاشة ---------------- */
 let _annualOpen = new Set();
 function annualSelectedYear(){ return Number($('#annual-year')?.value) || Number(todayISO().slice(0,4)); }
+function annualSelectedMonth(){ return Number($('#annual-month')?.value) || 0; }
+function annualCurrent(){ return buildAnnualReport(annualSelectedYear(), undefined, annualSelectedMonth()); }
 function renderAnnualReport(){
   const sel = $('#annual-year'), host = $('#annual-report-body');
   if(!sel || !host) return;
+  const monthSel = $('#annual-month');
+  if(monthSel && !monthSel.options.length) monthSel.innerHTML = '<option value="0">السنة كاملة</option>' + MONTH_NAMES_AR_FULL.map((n,i)=>`<option value="${i+1}">${n}</option>`).join('');
   const years = yoyAvailableYears().filter(y=>y>2000), keep = Number(sel.value);
   sel.innerHTML = years.map(y=>`<option value="${y}">${y}</option>`).join('');
   sel.value = String(years.includes(keep) ? keep : Number(todayISO().slice(0,4)));
-  const a = buildAnnualReport(annualSelectedYear());
+  const a = annualCurrent();
   const sections = annualDetailSections(a);
   const card = (k,v,cls)=>`<div class="card"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
   const details = part=> sections.filter(s=>s.part===part).map(s=>`
@@ -190,11 +284,13 @@ function renderAnnualReport(){
       ${card('صافي الربح / (الخسارة)', fmt(a.cur.net), a.cur.net<0?'red':'gold')}
       ${card('هامش الربح', annualMarginText(a), 'navy')}
     </div>
-    ${head('الإيرادات والمصروفات بالشهر')}${annualChartSvg(a)}
+    ${a.month ? '' : `${head('الإيرادات والمصروفات بالشهر')}${annualChartSvg(a)}
     ${annualBestText(a) ? `<div class="hint" style="margin:8px 0;">${annualBestText(a)}</div>` : ''}
-    ${scroll(annualMonthsTable(a))}
-    ${head('تفاصيل الإيرادات')}${details('rev') || '<div class="hint">لا توجد إيرادات في هذه السنة</div>'}
-    ${head('تفاصيل المصروفات')}${details('exp') || '<div class="hint">لا توجد مصروفات في هذه السنة</div>'}
+    ${scroll(annualMonthsTable(a))}`}
+    ${head('المقبوضات حسب الحساب (بتاريخ دخول الفلوس)')}${scroll(annualAccountsTable(a))}
+    ${head('تقرير الحقائب')}${scroll(annualBagsSummaryTable(a))}${a.month ? '' : scroll(annualBagsMonthsTable(a))}
+    ${head('تفاصيل الإيرادات')}${details('rev') || '<div class="hint">لا توجد إيرادات في هذه الفترة</div>'}
+    ${head('تفاصيل المصروفات')}${details('exp') || '<div class="hint">لا توجد مصروفات في هذه الفترة</div>'}
     ${details('other') ? head('بنود خارج الإيرادات والمصروفات') + details('other') : ''}
     ${head('الوضع المالي في نهاية الفترة')}${scroll(annualPositionTable(a))}`;
   // صفوف كل قسم تُبنى عند فتحه فقط (السنة قد تحتوي آلاف العمليات)
@@ -205,23 +301,30 @@ function renderAnnualReport(){
     if(_annualOpen.has(s.key)){ fill(); d.open = true; }
   });
 }
-$('#annual-year')?.addEventListener('change', ()=>{ _annualOpen = new Set(); renderAnnualReport(); });
+['#annual-year','#annual-month'].forEach(id=> $(id)?.addEventListener('change', ()=>{ _annualOpen = new Set(); renderAnnualReport(); }));
 
 /* ---------------- الطباعة / PDF ---------------- */
+function annualBagIssueTable(a){
+  return `<table><thead><tr>${ANNUAL_BAG_ISSUE_COLS.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead><tbody>
+    ${a.bags.deliveredRows.map(r=>`<tr>${ANNUAL_BAG_ISSUE_COLS.map(c=>`<td>${escapeHtml(String(c[1](r))||'—')}</td>`).join('')}</tr>`).join('')}
+  </tbody></table>`;
+}
 function annualReportBodyHtml(a, withDetails){
   const sections = annualDetailSections(a), of = p=> sections.filter(s=>s.part===p);
   const h = t=>`<h3 style="margin:18px 0 6px; break-after:avoid;">${t}</h3>`;
   const list = p=> of(p).map(s=>`<h4 style="margin:12px 0 4px; break-after:avoid;">${escapeHtml(s.title)} (${s.count})</h4>${annualRowsTable(s.cols, s.rows, s.amount)}`).join('');
-  return `${h('ملخص السنة')}${annualSummaryTable(a)}
-    ${h('الإيرادات والمصروفات بالشهر')}${annualChartSvg(a)}<div style="font-size:12px; margin:6px 0;">${annualBestText(a)}</div>${annualMonthsTable(a)}
+  return `${h('ملخص الفترة')}${annualSummaryTable(a)}
+    ${a.month ? '' : `${h('الإيرادات والمصروفات بالشهر')}${annualChartSvg(a)}<div style="font-size:12px; margin:6px 0;">${annualBestText(a)}</div>${annualMonthsTable(a)}`}
+    ${h('المقبوضات حسب الحساب (بتاريخ دخول الفلوس)')}${annualAccountsTable(a)}
+    ${h('تقرير الحقائب')}${annualBagsSummaryTable(a)}${annualBagsMonthsTable(a)}
     ${h('الإيرادات حسب نوع الدورة')}${annualGroupsTable(of('rev'), 'نوع الدورة', a.cur.rev, 'صافي الإيرادات')}
     ${h('المصروفات حسب التصنيف')}${annualGroupsTable(of('exp'), 'التصنيف', a.cur.exp, 'إجمالي المصروفات')}
     ${h('الوضع المالي في نهاية الفترة')}${annualPositionTable(a)}
-    ${withDetails ? `<div style="break-before:page;"></div>${h('تفاصيل الإيرادات')}${list('rev')||'—'}${h('تفاصيل المصروفات')}${list('exp')||'—'}${of('other').length ? h('بنود خارج الإيرادات والمصروفات')+list('other') : ''}` : ''}`;
+    ${withDetails ? `<div style="break-before:page;"></div>${h('تفاصيل الإيرادات')}${list('rev')||'—'}${h('تفاصيل المصروفات')}${list('exp')||'—'}${of('other').length ? h('بنود خارج الإيرادات والمصروفات')+list('other') : ''}${a.bags.moves.length ? h('حركات مخزون الحقائب')+annualRowsTable(ANNUAL_BAG_MOVE_COLS, a.bags.moves, a.bags.spent) : ''}${a.bags.deliveredRows.length ? h('حقائب صُرفت للمتدربين من المخزون')+annualBagIssueTable(a) : ''}` : ''}`;
 }
 $('#btn-annual-print')?.addEventListener('click', ()=>{
-  const a = buildAnnualReport(annualSelectedYear());
-  const title = `التقرير السنوي ${a.year}`;
+  const a = annualCurrent();
+  const title = a.month ? `التقرير الشهري — ${a.periodName}` : `التقرير السنوي ${a.year}`;
   const ci = settings.centerInfo || DEFAULT_SETTINGS.centerInfo;
   const win = openPrintTarget();
   win.document.write(`${printDocHead(title, {variant:'table', extraCss:'thead{display:table-header-group;} tr{break-inside:avoid;}'})}
@@ -242,20 +345,31 @@ function annualExcelSheets(a){
   const obj = (cols, r, first)=> Object.assign({}, first, Object.fromEntries(cols.map(c=>[c[0], c[1](r)])));
   const matrix = (groups, head)=> groups.map(g=> Object.assign({ [head]:g.key }, Object.fromEntries(g.months.map((v,i)=>[MONTH_NAMES_AR_FULL[i], v])), { 'الإجمالي':g.amount }));
   // مفتاح نصي (وليس '2026') لأن المفاتيح الرقمية تقفز لأول عمود في الشيت
-  const cell = (k,v)=>({ 'البند':k, [`سنة ${a.year}`]:v });
+  const cell = (k,v)=>({ 'البند':k, [a.periodName]:v });
+  const b = a.bags;
+  const accRow = (label,r)=> ({ 'الشهر':label, ...Object.fromEntries(CASH_BOXES.map(x=>[x.name, r[x.dest]])), 'إجمالي من العملاء':r.clients, 'وارد آخر':r.other });
+  const plain = (cols, rows)=> rows.map(r=>obj(cols, r));
   const sections = annualDetailSections(a);
   const rowsOf = keys=> sections.filter(keys);
   const flat = (list, head)=> list.flatMap(s=> s.rows.map(r=> obj(s.cols, r, { [head]:s.title })));
   const isManual = s=> s.key==='manual' || s.key==='adj';
   return [
-    ['ملخص السنة', [
+    ['ملخص الفترة', [
       cell('الفترة', annualPeriodText(a)), cell('صافي الإيرادات', a.cur.rev), cell('المصروفات', a.cur.exp),
       cell('صافي الربح / (الخسارة)', a.cur.net), cell('هامش الربح %', a.margin===null ? '' : roundMoney(a.margin)),
       cell('المحصّل فعلياً من العملاء (يشمل الحقائب)', a.collected),
       ...a.boxes.map(b=>cell('رصيد '+b.name, b.amount)), cell('ديون العملاء', a.receivables),
       cell('مسحوبات الشركاء', a.drawings), cell('شراء أصول ثابتة', a.assets)
     ]],
-    ['بالشهر', [...a.months, { label:'إجمالي السنة', ...a.cur }].map(m=>({ 'الشهر':m.label, 'الإيرادات':m.rev, 'المصروفات':m.exp, 'الصافي':m.net }))],
+    ['بالشهر', [...a.months, { label:'الإجمالي', ...a.cur }].map(m=>({ 'الشهر':m.label, 'الإيرادات':m.rev, 'المصروفات':m.exp, 'الصافي':m.net }))],
+    ['المقبوضات حسب الحساب', [...(a.month ? [] : a.accounts.months.map(m=>accRow(m.label, m))), accRow('الإجمالي', a.accounts.totals)]],
+    ['ملخص الحقائب', [
+      cell('رصيد أول الفترة', b.opening), cell('أُضيف للمخزون', b.added), cell('سُحب من المخزون', b.withdrawn), cell('صُرف للمتدربين', b.delivered),
+      cell('رصيد آخر الفترة', b.closing), cell('صافي المصروف على المخزون', b.spent), cell('شراء مباشر (عدد)', b.directCount), cell('شراء مباشر (مبلغ)', b.directAmount)
+    ]],
+    ['الحقائب بالشهر', a.month ? [] : b.months.map(m=>({ 'الشهر':m.label, 'أول الشهر':m.opening, 'أُضيف':m.added, 'سُحب':m.withdrawn, 'صُرف':m.delivered, 'آخر الشهر':m.closing }))],
+    ['حركات مخزون الحقائب', plain(ANNUAL_BAG_MOVE_COLS, b.moves)],
+    ['حقائب مصروفة', plain(ANNUAL_BAG_ISSUE_COLS, b.deliveredRows)],
     ['الإيرادات بالنوع والشهر', matrix(a.revenue, 'نوع الدورة')],
     ['المصروفات بالتصنيف والشهر', matrix(a.expenses, 'التصنيف')],
     ['تفاصيل الإيرادات', flat(rowsOf(s=>s.part==='rev' && s.key!=='returns'), 'نوع الدورة')],
@@ -266,7 +380,7 @@ function annualExcelSheets(a){
   ].filter(([,rows])=>rows.length);
 }
 $('#btn-annual-xlsx')?.addEventListener('click', ()=>{
-  const a = buildAnnualReport(annualSelectedYear());
+  const a = annualCurrent();
   const wb = XLSX.utils.book_new();
   annualExcelSheets(a).forEach(([name, rows])=>{
     const ws = XLSX.utils.json_to_sheet(rows);
@@ -274,5 +388,5 @@ $('#btn-annual-xlsx')?.addEventListener('click', ()=>{
     XLSX.utils.book_append_sheet(wb, ws, name.slice(0,31));
   });
   wb.Workbook = { Views:[{ RTL:true }] };
-  XLSX.writeFile(wb, `التقرير_السنوي_${a.year}.xlsx`);
+  XLSX.writeFile(wb, a.month ? `التقرير_الشهري_${a.year}_${String(a.month).padStart(2,'0')}.xlsx` : `التقرير_السنوي_${a.year}.xlsx`);
 });

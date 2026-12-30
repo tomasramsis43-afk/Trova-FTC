@@ -1439,6 +1439,7 @@ $('#btn-vault-bulk-delete')?.addEventListener('click', async ()=>{
   });
   const vaultBulkSaved = await saveVaultTx();
   const deletedBulkSaved = await saveDeletedVaultTx();
+  if(vaultBulkSaved!==false && vaultBulkSaved!=='rejected' && deletedBulkSaved!==false && deletedBulkSaved!=='rejected') await syncPurchasesFromVault();
   const bulkHasRejected = (vaultBulkSaved===false || vaultBulkSaved==='rejected' || deletedBulkSaved===false || deletedBulkSaved==='rejected');
   const bulkCombined = bulkHasRejected ? 'rejected' : (vaultBulkSaved==='queued' || deletedBulkSaved==='queued') ? 'queued' : true;
   if(bulkCombined === 'rejected'){
@@ -1888,6 +1889,7 @@ $('#vault-form')?.addEventListener('submit', async e=>{
   // الحفظ على السيرفر أولاً ثم إظهار "تمت الإضافة" — كان الـ toast يظهر قبل اكتمال الحفظ
   // فعلياً، فتُعرض نجاحاً صُورياً وإن كانت الحركة مرفوضة/معلّقة وخارجة بعد أي ريفرش.
   const vaultSavedOk = await saveVaultTx();
+  if(vaultSavedOk === true || vaultSavedOk === 'queued') await syncPurchasesFromVault(savedTx?.id);
   if(vaultSavedOk === true){
     showToast(wasVaultEdit ? 'تم تحديث الحركة' : 'تمت إضافة الحركة');
   }else if(vaultSavedOk === 'queued'){
@@ -2152,6 +2154,7 @@ document.addEventListener('click', async e=>{
       return;
     }
     if(removed){
+      await syncPurchasesFromVault();
       const removedLabel = removed.isReturn ? 'مردود مبيعات' : (removed.type==='in'?'وارد':'صادر');
       const txDesc = `${removedLabel} بمبلغ ${fmt(num(removed.amount))} (${destLabel(removed.destination||'vault')}) بتاريخ ${removed.date||'—'} رقم تسلسلي #${removed.seq||'—'} - ${removed.clientName||removed.manual||removed.category||''}`;
       await logAudit('delete','الحركات المالية', `تم إلغاء (حذف منطقي) حركة: ${txDesc} — السبب: ${removed.deletedReason}`);

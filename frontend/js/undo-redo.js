@@ -162,6 +162,7 @@ async function applyStateSnapshot(entry){
   if(typeof renderAuditLog==='function') renderAuditLog();
   if(typeof renderReports==='function') renderReports();
   if(typeof renderCompanies==='function') renderCompanies();
+  if('vaultTx' in entry && typeof syncPurchasesFromVault==='function') await syncPurchasesFromVault();
 }
 async function performUndo(){
   if(!undoStack.length){ showToast('لا توجد عملية للتراجع عنها'); return; }
