@@ -82,9 +82,9 @@ document.addEventListener('keydown', function (e) {
   function updatePeriodChip() {
     var chip = $('#fiscal-period-chip');
     var yearFilter = $('#year-filter');
-    if (!chip || !yearFilter) return;
-    var v = yearFilter.value;
-    chip.textContent = (v && v !== 'all') ? ('الفترة: سنة ' + v) : 'الفترة: كل الفترات';
+    // قبل تحميل theme-settings لا يوجد فلتر بعد؛ يُحدَّث لاحقاً بحدث change من الفلتر
+    if (!chip || !yearFilter || typeof yearFilterLabel !== 'function') return;
+    chip.textContent = selectedYearFilter !== 'all' ? ('الفترة: ' + yearFilterLabel()) : 'الفترة: كل الفترات';
   }
   function initPeriodChip() {
     updatePeriodChip();

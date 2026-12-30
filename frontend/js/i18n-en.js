@@ -1538,6 +1538,7 @@ window.UX_I18N_EN = {
 "الفترة المعروضة: من {n}/{n}/{n} إلى {n}/{n}/{n}":"Shown period: from {n}/{n}/{n} to {n}/{n}/{n}",
 "الفترة: سنة":"Period: year",
 "الفترة: كل الفترات":"Period: all periods",
+"السنين لازم تكون ورا بعض — ألغِ من أول أو آخر النطاق":"Years must be consecutive — uncheck from the start or end of the range",
 "الفرعي":"Subtotal",
 "الفرق (محصّل - مصروف":"Difference (collected - spent",
 "الفرق (مزدوج − تشغيل":"Difference (double-entry − operational",

@@ -1025,10 +1025,7 @@ function updateComputed(){
 async function revealDuplicateClient(clientIdValue, knownName){
   closeModal();
   document.querySelector('nav.tabs button[data-view="clients"]')?.click();
-  selectedYearFilter = 'all';
-  try{ localStorage.setItem('selectedYearFilter','all'); }catch(e){ /* غير حرج */ }
-  const yearSel = $('#year-filter'); if(yearSel) yearSel.value = 'all';
-  if(typeof applyYearFilterToAllViews==='function') applyYearFilterToAllViews();
+  setYearFilter('all');
   const textLikeIds = ['cl-date-from','cl-date-to','cl-paid-min','cl-paid-max'];
   textLikeIds.forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
   const selectIds = ['filter-course','filter-nat','filter-status','filter-company','filter-invoice','filter-coursenum','filter-refnum','filter-bag-source','filter-reception'];

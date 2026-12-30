@@ -859,10 +859,12 @@ function retainedEarningsAsOf(asOf){
 
 /* ---- حدود الفترة المحاسبية المختارة في الشاشة ---- */
 function accSelectedRange(){
-  const year = $('#acc-year')?.value || String(new Date().getFullYear());
+  // القيمة سنة واحدة أو نطاق '2024-2026'؛ الأرباع تخص آخر سنة في النطاق
+  const [first, last] = ($('#acc-year')?.value || String(new Date().getFullYear())).split('-');
+  const year = last || first;
   const period = $('#acc-period')?.value || 'year';
   const map = {
-    year: [`${year}-01-01`, `${year}-12-31`],
+    year: [`${first}-01-01`, `${year}-12-31`],
     q1: [`${year}-01-01`, `${year}-03-31`],
     q2: [`${year}-04-01`, `${year}-06-30`],
     q3: [`${year}-07-01`, `${year}-09-30`],
@@ -994,6 +996,15 @@ function populateAccYearSelect(){
   const keep = sel.value;
   sel.innerHTML = years.map(y=>`<option value="${y}">${y}</option>`).join('');
   sel.value = years.includes(keep) ? keep : (years.includes(String(selectedYearFilter)) ? String(selectedYearFilter) : years[0]);
+  syncAccYearRange(keep);
+}
+
+/* يُبقي خيار النطاق ظاهراً بعد إعادة ملء القائمة */
+function syncAccYearRange(keep){
+  const sel = $('#acc-year');
+  if(!String(selectedYearFilter).includes('-')) return;
+  sel.add(new Option(selectedYearFilter.replace('-', ' – '), selectedYearFilter), 0);
+  if(!keep || keep.includes('-')) sel.value = selectedYearFilter;
 }
 
 /* ---- بناء الميزانية العمومية الكاملة كأرصدة تراكمية حتى asOf ---- */

@@ -184,10 +184,39 @@ const YEAR_FILTER_DATE_PAIRS = [
   ['arkkan-exams-passed-filter-date-from','arkkan-exams-passed-filter-date-to'],
   ['arkkan-exams-failed-filter-date-from','arkkan-exams-failed-filter-date-to'],
 ];
+/* قيمة الفلتر: 'all' أو سنة '2026' أو سنين ورا بعض '2024-2026' */
+function yearFilterBounds(v){
+  const value = v===undefined ? selectedYearFilter : v;
+  if(value==='all') return null;
+  const [first, last] = String(value).split('-');
+  return { first, last: last || first };
+}
+function yearFilterLabel(){
+  const b = yearFilterBounds();
+  if(!b) return 'كل السنوات';
+  return b.first===b.last ? `سنة ${b.first}` : `من ${b.first} إلى ${b.last}`;
+}
+/* القيمة الجديدة بعد التأشير على سنة أو إلغائها. null = مرفوض (إلغاء سنة من نص النطاق). years = السنين المتاحة */
+function nextYearFilter(current, year, checked, years){
+  const b = yearFilterBounds(current);
+  if(checked){
+    if(!b) return year;
+    const first = year < b.first ? year : b.first, last = year > b.last ? year : b.last;
+    return first===last ? first : `${first}-${last}`;
+  }
+  if(!b) return current;
+  const picked = years.filter(y=>y>=b.first && y<=b.last).sort();
+  if(year!==picked[0] && year!==picked[picked.length-1]) return null;
+  const rest = picked.filter(y=>y!==year);
+  if(!rest.length) return 'all';
+  return rest.length===1 ? rest[0] : `${rest[0]}-${rest[rest.length-1]}`;
+}
 /* هل يوافق هذا التاريخ السنة المختارة حالياً؟ (يُستخدم في الشاشات التي لا يوجد لها فلتر تاريخ خاص بها، مثل لوحة التحكم) */
 function matchYear(dateStr){
-  if(selectedYearFilter==='all') return true;
-  return String(dateStr||'').slice(0,4)===String(selectedYearFilter);
+  const b = yearFilterBounds();
+  if(!b) return true;
+  const y = String(dateStr||'').slice(0,4);
+  return y>=b.first && y<=b.last;
 }
 /* نفس فلتر السنة العام، لكن مخصص لفواتير الدورات: يعتمد على تاريخ صدور الفاتورة (receiptIssueDate)
    بدل تاريخ تسجيل العميل، اتساقاً مع الإقرار الضريبي الذي يحتسب حسب تاريخ الفاتورة فعلياً.
@@ -196,7 +225,7 @@ function matchYear(dateStr){
 function matchInvoiceYear(c){
   if(selectedYearFilter==='all') return true;
   if(!c.receiptIssueDate) return true;
-  return String(c.receiptIssueDate).slice(0,4)===String(selectedYearFilter);
+  return matchYear(c.receiptIssueDate);
 }
 /* تجميع كل السنوات الموجودة فعلياً في بيانات البرنامج (عملاء، حركات مالية، دورات، مخزون حقائب، تحويلات شركات) */
 function collectAllYears(){
@@ -208,28 +237,36 @@ function collectAllYears(){
   return Array.from(years).sort((a,b)=>b.localeCompare(a));
 }
 function populateYearFilterSelect(){
-  const sel = $('#year-filter');
-  if(!sel) return;
+  const menu = $('#year-filter-menu');
+  if(!menu) return;
   const years = collectAllYears();
-  if(selectedYearFilter!=='all' && !years.includes(selectedYearFilter)) selectedYearFilter = 'all';
-  sel.innerHTML = `<option value="all">كل السنوات (المدة كلها)</option>` + years.map(y=>`<option value="${y}">سنة ${y}</option>`).join('');
-  sel.value = selectedYearFilter;
+  const b = yearFilterBounds();
+  if(b && !(years.includes(b.first) && years.includes(b.last))) selectedYearFilter = 'all';
+  const row = (value, label, on)=>`<label><input type="checkbox" value="${value}"${on?' checked':''}>${label}</label>`;
+  menu.innerHTML = row('all', 'كل السنوات (المدة كلها)', selectedYearFilter==='all')
+    + years.map(y=>row(y, `سنة ${y}`, selectedYearFilter!=='all' && matchYear(y))).join('');
+  updateYearFilterButton();
+}
+function updateYearFilterButton(){
+  const btn = $('#year-filter');
+  if(btn) btn.textContent = yearFilterLabel();
+  $('#year-filter-menu')?.querySelectorAll('input').forEach(i=>{
+    i.checked = i.value==='all' ? selectedYearFilter==='all' : selectedYearFilter!=='all' && matchYear(i.value);
+  });
+  btn?.dispatchEvent(new Event('change')); // تسمعه شريحة «الفترة» في shell.js
 }
 /* يضبط كل حقول (من/إلى تاريخ) في كل شاشات البرنامج على حدود السنة المختارة، ثم يعيد رسم كل الشيتات والتقارير */
 function applyYearFilterToAllViews(){
-  const from = selectedYearFilter==='all' ? '' : `${selectedYearFilter}-01-01`;
-  const to = selectedYearFilter==='all' ? '' : `${selectedYearFilter}-12-31`;
+  const b = yearFilterBounds();
+  const from = b ? `${b.first}-01-01` : '';
+  const to = b ? `${b.last}-12-31` : '';
   YEAR_FILTER_DATE_PAIRS.forEach(([f,t])=>{
     const fe = $('#'+f), te = $('#'+t);
     if(fe) fe.value = from;
     if(te) te.value = to;
   });
   // سنة شاشة المحاسبة تتبع فلتر السنة العلوي (حتى لا يكون هناك اختياران متعارضان للسنة)
-  const accYear = $('#acc-year');
-  if(accYear && selectedYearFilter!=='all'){
-    if(!Array.from(accYear.options).some(o=>o.value===String(selectedYearFilter))) accYear.add(new Option(String(selectedYearFilter), String(selectedYearFilter)));
-    accYear.value = String(selectedYearFilter);
-  }
+  syncAccYearWithFilter();
   // كل شاشة تُعاد رسمها بمعزل عن الأخرى: لو شاشة واحدة رمت استثناء غير متوقع، الباقي يكمل عادي
   // بدل ما يتوقف كل شيء بعدها (وهو ما كان يجعل اختيار سنة يبدو بلا أي تأثير على الإطلاق).
   const safeRender = (fn, label)=>{ try{ if(typeof fn==='function') fn(); }catch(e){ console.error(`applyYearFilterToAllViews: فشلت "${label}"`, e); } };
@@ -251,6 +288,19 @@ function applyYearFilterToAllViews(){
   safeRender(typeof renderAuditLog!=='undefined' && renderAuditLog, 'renderAuditLog');
   safeRender(typeof renderArkkanExamsTable!=='undefined' && renderArkkanExamsTable, 'renderArkkanExamsTable');
 }
+/* النطاق (مثل 2024-2026) يُضاف كخيار مؤقت في قائمة سنة المحاسبة ويُزال عند تغيير الفلتر */
+function syncAccYearWithFilter(){
+  const sel = $('#acc-year');
+  if(!sel) return;
+  const old = sel.value;
+  Array.from(sel.options).forEach(o=>{ if(o.value.includes('-') && o.value!==selectedYearFilter) o.remove(); });
+  if(selectedYearFilter==='all'){
+    if(old.includes('-')) sel.value = String(new Date().getFullYear());
+    return;
+  }
+  if(!Array.from(sel.options).some(o=>o.value===selectedYearFilter)) sel.add(new Option(selectedYearFilter.replace('-', ' – '), selectedYearFilter), 0);
+  sel.value = selectedYearFilter;
+}
 let yearFilterListenerBound = false;
 function initYearFilter(){
   populateYearFilterSelect();
@@ -266,12 +316,24 @@ function initYearFilter(){
   if(yearFilterListenerBound) return;
   applyYearFilterToAllViews();
   yearFilterListenerBound = true;
-  $('#year-filter').addEventListener('change', e=>{
-    selectedYearFilter = e.target.value;
-    localStorage.setItem('selectedYearFilter', selectedYearFilter);
-    applyYearFilterToAllViews();
-    showToast(selectedYearFilter==='all' ? 'تم عرض كل السنوات (المدة كلها)' : `تم تحديد سنة العمل: ${selectedYearFilter}`);
+  const btn = $('#year-filter'), menu = $('#year-filter-menu');
+  const open = on=>{ menu.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+  $('#year-filter-wrap').addEventListener('click', e=>{ if(!menu.contains(e.target)) open(menu.hidden); });
+  document.addEventListener('click', e=>{ if(!$('#year-filter-wrap').contains(e.target)) open(false); });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape') open(false); });
+  menu.addEventListener('change', e=>{
+    const i = e.target;
+    const next = i.value==='all' ? 'all' : nextYearFilter(selectedYearFilter, i.value, i.checked, collectAllYears());
+    if(next===null){ updateYearFilterButton(); showToast('السنين لازم تكون ورا بعض — ألغِ من أول أو آخر النطاق'); return; }
+    setYearFilter(next);
+    showToast(next==='all' ? 'تم عرض كل السنوات (المدة كلها)' : `تم تحديد فترة العمل: ${yearFilterLabel()}`);
   });
+}
+function setYearFilter(value){
+  selectedYearFilter = value;
+  try{ localStorage.setItem('selectedYearFilter', value); }catch(e){ /* غير حرج */ }
+  updateYearFilterButton();
+  applyYearFilterToAllViews();
 }
 let currentLang = 'ar';
 const I18N = {

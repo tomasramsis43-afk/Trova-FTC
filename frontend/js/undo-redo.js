@@ -936,7 +936,8 @@ function clearAllSheetFilters(){
   // (matchYear)، فيختلف الاثنان. نعيد ضبط كل هذه الحقول على حدود نفس السنة المختارة هنا كي يبقى
   // المساران متطابقين، بدل الاعتماد على أن يعيد المستخدم اختيار السنة يدوياً من القائمة.
   if(typeof selectedYearFilter!=='undefined' && selectedYearFilter!=='all' && typeof YEAR_FILTER_DATE_PAIRS!=='undefined'){
-    const yfrom = `${selectedYearFilter}-01-01`, yto = `${selectedYearFilter}-12-31`;
+    const b = yearFilterBounds();
+    const yfrom = `${b.first}-01-01`, yto = `${b.last}-12-31`;
     YEAR_FILTER_DATE_PAIRS.forEach(([f,t])=>{
       const fe=document.getElementById(f), te=document.getElementById(t);
       if(fe) fe.value = yfrom;
@@ -978,6 +979,7 @@ function clearAllSheetFilters(){
     const opt = Array.from(accYearEl.options).find(o=>o.value===thisYear) || accYearEl.options[0];
     accYearEl.value = opt.value;
   }
+  if(typeof syncAccYearWithFilter==='function' && typeof selectedYearFilter!=='undefined' && selectedYearFilter!=='all') syncAccYearWithFilter();
   const accPeriodEl = document.getElementById('acc-period');
   if(accPeriodEl) accPeriodEl.value = 'year';
 

@@ -358,7 +358,13 @@ body.dark-theme .user-pill { background: rgba(77, 163, 255, .12); border-color: 
   height: 36px;
 }
 #year-filter-wrap:hover { border-color: rgba(10, 99, 209, .35) !important; }
-#year-filter { font-weight: 600; color: var(--text-primary) !important; }
+#year-filter { font-weight: 600; color: var(--text-primary) !important; background: transparent; border: 0; padding: 0; min-height: 0; font-family: inherit; font-size: 13.5px; cursor: pointer; white-space: nowrap; box-shadow: none; }
+#year-filter::after { content: ' ▾'; }
+#year-filter-wrap { position: relative; }
+#year-filter-menu { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 60; min-width: 210px; max-height: 320px; overflow-y: auto; background: var(--surface-solid); border: 1px solid var(--border); border-radius: 11px; box-shadow: 0 12px 30px rgba(0,0,0,.18); padding: 6px 12px; text-align: start; }
+#year-filter-menu[hidden] { display: none; }
+#year-filter-menu label { display: flex; align-items: center; gap: 8px; padding: 8px 0; margin: 0; font-size: 13px; color: var(--text-primary); cursor: pointer; white-space: nowrap; }
+#year-filter-menu input { width: 16px; height: 16px; min-height: 0; margin: 0; }
 
 /* المؤشرات السريعة */
 .quickstats { gap: 8px; }
