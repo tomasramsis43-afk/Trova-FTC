@@ -146,7 +146,7 @@ function renderCourseInvoices(){
             ${typeof receiptsIndicatorHtml === 'function' ? receiptsIndicatorHtml(c.invoice, c) : ''}
             <button type="button" class="invoice-toggle" data-invoice-toggle="${c.id}" data-invoice="${escapeHtml(c.invoice)}" title="عرض إيصال أركان — معاينة وطباعة (يُحمّل تلقائياً إن لم يكن محفوظاً)">${escapeHtml(c.invoice)}</button>
           </span>`
-        : '—'}</td>
+        : '—'}${bagInvoiceLine(c)}</td>
       <td data-label="تاريخ الصدور"><input type="date" class="mono" data-ci-date="${c.id}" value="${c.receiptIssueDate||''}" style="min-width:140px;"></td>
       <td data-label="القيمة الفعلية"><input type="number" step="0.01" class="mono" data-ci-value="${c.id}" value="${c.receiptActualValue!==undefined && c.receiptActualValue!==null && c.receiptActualValue!=='' ? c.receiptActualValue : ''}" placeholder="القيمة من الإيصال" style="min-width:130px;"></td>
       <td class="mono" data-label="الضريبة">${hasValue ? fmt(vat) : '—'}</td>

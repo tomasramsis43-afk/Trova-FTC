@@ -284,7 +284,7 @@ function renderClientsTableRows(pageRows, filteredTotal, grandTotal, pageSize, f
               ${typeof receiptsIndicatorHtml === 'function' ? receiptsIndicatorHtml(c.invoice, c) : ''}
               <button type="button" class="invoice-toggle" data-invoice-toggle="${c.id}" data-invoice="${escapeHtml(c.invoice)}" title="عرض إيصال أركان — معاينة وطباعة (يُحمّل تلقائياً إن لم يكن محفوظاً)">${escapeHtml(c.invoice)}</button>
             </span>`
-          : escapeHtml(c.invoice || '—')}
+          : escapeHtml(c.invoice || '—')}${bagInvoiceLine(c)}
       </td>
       <td class="mono" data-label="تاريخ التسجيل">${formatDateDisplay(c.date)||'—'}</td>
       <td class="mono" data-label="الإجمالي">${fmt(total(c))}</td>

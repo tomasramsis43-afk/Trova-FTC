@@ -720,7 +720,7 @@ function renderCompanies(){
               <td data-label="${tr('thNat')}">${escapeHtml(c?(c.nationality||'—'):'—')}</td>
               <td data-label="${tr('thCourse')}">${escapeHtml(c?(c.courseType||'—'):'—')}</td>
               <td class="mono" data-label="${tr('thCourseNum')}">${escapeHtml(c?(c.courseNumber||'—'):'—')}</td>
-              <td class="mono" data-label="${tr('invoiceNumCol')}">${escapeHtml(c&&c.invoice?c.invoice:'—')}</td>
+              <td class="mono" data-label="${tr('invoiceNumCol')}">${escapeHtml(c&&c.invoice?c.invoice:'—')}${bagInvoiceLine(c)}</td>
               <td data-label="${tr('bagStatusCol')}">${c?escapeHtml(bagSourceLabel(c)):'—'}</td>
               <td class="mono" data-label="${tr('courseDateCol')}">${escapeHtml(c?(formatDateDisplay(actualCourseDateOf(c))||'—'):'—')}</td>
               <td class="mono" data-label="${tr('courseValueCol')}">${fmt(num(trn.courseValue))}</td>

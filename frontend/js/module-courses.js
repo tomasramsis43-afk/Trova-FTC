@@ -201,7 +201,7 @@ $('#btn-filter-undefined')?.addEventListener('click', ()=>{
 $('#btn-export-courses')?.addEventListener('click', ()=>{
   const fcid = $('#cs-filter-clientid').value.trim().toLowerCase();
   const headers = ['رقم الدورة','نوع الدورة','تاريخ الدورة','اللغة','مدة الدورة (أيام)','السعة','عدد المسجّلين','مكتملة العدد؟',
-    'اسم المتدرب','رقم الهوية','رقم المرجعي','الجوال','الجنسية','نوع العميل','اسم الشركة','تاريخ التسجيل','رقم الفاتورة',
+    'اسم المتدرب','رقم الهوية','رقم المرجعي','الجوال','الجنسية','نوع العميل','اسم الشركة','تاريخ التسجيل','رقم الفاتورة','رقم فاتورة الحقيبة',
     'سعر الدورة','مصدر الحقيبة','قيمة الحقيبة','الخصم','الإجمالي','المدفوع','المتبقي','طريقة الدفع الأولى','طريقة الدفع الثانية',
     'رقم فاتورة الشبكة','حالة الحقيبة','الحالة','ملاحظات'];
   const rows = [];
@@ -215,12 +215,12 @@ $('#btn-export-courses')?.addEventListener('click', ()=>{
       enrolled.forEach(c=>{
         rows.push([s.courseNumber,s.courseType,formatDateDisplay(s.date),s.language,days,s.capacity||'',enrolled.length,full,
           c.name,c.clientId,c.referNum||'',c.phone||'',c.nationality,c.clientType==='company'?'عميل شركات':'عميل مركز',c.companyName||'',
-          formatDateDisplay(c.date),c.invoice||'',num(c.coursePrice),bagSourceLabel(c),num(c.bagPrice),num(c.discount),total(c),paidTotal(c),
+          formatDateDisplay(c.date),c.invoice||'',c.bagInvoice||'',num(c.coursePrice),bagSourceLabel(c),num(c.bagPrice),num(c.discount),total(c),paidTotal(c),
           remaining(c),c.channel||'',c.channel2||'',c.networkInvoice||'',c.bagStatus||'',c.cancelled?'ملغى':(c.absent?'غياب':'مسجّل'),c.notes||'']);
       });
     } else {
       rows.push([s.courseNumber,s.courseType,formatDateDisplay(s.date),s.language,days,s.capacity||'',0,full,
-        '','','','','','','','','','','','','','','','','','','','','لا يوجد مسجّلين بعد']);
+        '','','','','','','','','','','','','','','','','','','','','','','لا يوجد مسجّلين بعد']);
     }
   });
   const csv = '\uFEFF'+[headers, ...rows].map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
@@ -257,7 +257,7 @@ $('#btn-print-courses-report')?.addEventListener('click', ()=>{
         <td class="mono">${escapeHtml(c.clientId||'—')}</td>
         <td>${escapeHtml(c.nationality||'—')}</td>
         <td class="mono">${escapeHtml(c.phone||'—')}</td>
-        <td class="mono">${escapeHtml(c.invoice||'—')}</td>
+        <td class="mono">${escapeHtml(c.invoice||'—')}${bagInvoiceLine(c)}</td>
         <td class="mono">${formatDateDisplay(c.date)||'—'}</td>
         <td class="mono">${fmt(num(c.coursePrice))}</td>
         <td>${escapeHtml(bagSourceLabel(c))}</td>

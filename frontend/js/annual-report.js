@@ -183,7 +183,7 @@ function buildAnnualReport(year, today, month){
 /* ---------------- أعمدة التفاصيل (مشتركة بين الشاشة والطباعة وExcel) ---------------- */
 const ANNUAL_REV_COLS = [
   ['التاريخ', c=>formatDateDisplay(c.date)||''], ['المتدرب', c=>c.name||''],
-  ['رقم الإقامة', c=>String(c.clientId||'')], ['رقم فاتورة الحقيبة', c=>String(c.bagInvoice||'')], ['سعر الدورة', c=>roundMoney(num(c.coursePrice))],
+  ['رقم الإقامة', c=>String(c.clientId||'')], ['رقم فاتورة الدورة', c=>String(c.invoice||'')], ['رقم فاتورة الحقيبة', c=>String(c.bagInvoice||'')], ['سعر الدورة', c=>roundMoney(num(c.coursePrice))],
   ['الخصم', c=>roundMoney(num(c.discount))], ['الإيراد', c=>roundMoney(centerIncome(c)), true]
 ];
 const ANNUAL_TX_COLS = [

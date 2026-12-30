@@ -714,7 +714,7 @@
         '<td>' + escapeHtml(c.courseType || '—') + '</td>' +
         '<td class="mono">' + escapeHtml(c.courseNumber || '—') + '</td>' +
         '<td>' + fmtDate(courseDateText(c)) + '</td>' +
-        '<td class="mono">' + escapeHtml(c.invoice || '—') + '</td>' +
+        '<td class="mono">' + escapeHtml(c.invoice || '—') + bagInvoiceLine(c) + '</td>' +
         '<td>' + escapeHtml(paymentMethodText(c) || '—') + '</td>' +
         '<td>' + fmtDate(paymentDateText(c)) + '</td>' +
         '<td>' + examCellHtml(c) + '</td>' +

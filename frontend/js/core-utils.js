@@ -327,6 +327,8 @@ function normalizeRole(r){ return VALID_ROLES.includes(r) ? r : 'staff'; }
 /* هروب أحرف HTML — معرّفة هنا (الملف الأول المحمّل) بدل clients-pagination-filters.js لأن
    backup-restore.js وملفات أخرى تستدعيها قبل تحميل ذلك الملف، وكان ذلك يرمي ReferenceError */
 function escapeHtml(s){ return String(s).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+/* رقم فاتورة الحقيبة تحت رقم فاتورة الدورة في نفس الخانة — يظهر حتى لو مفيش فاتورة دورة */
+function bagInvoiceLine(c){ return c && c.bagInvoice ? `<div style="font-size:11.5px; white-space:nowrap;">حقيبة: ${escapeHtml(c.bagInvoice)}</div>` : ''; }
 /* لعرض حقول نصية حرة قد تطول (ملاحظات، بيانات ...) داخل خلايا جدول بدون أن يتمدد ارتفاع
    الصف لعدة أسطر (خصوصاً في عرض الكارت بالموبايل حيث white-space:normal يسمح بالالتفاف
    الكامل). تقصّ النص لعدد حروف محدود وتضيف "…"، مع الاحتفاظ بالنص الكامل في title لإظهاره
