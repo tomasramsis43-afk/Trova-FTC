@@ -113,3 +113,15 @@ test('تقرير الحقائب: أول الفترة + الإضافة - السح
   const march = ctx.buildAnnualReport(2025, '2026-12-29', 3).bags;
   assert.deepEqual([march.opening, march.added, march.delivered, march.closing], [4, 10, 1, 13]);
 });
+
+test('الفترة الجارية: حقيبة بتاريخ مستقبلي تُحسب فيطابق الرصيد المخزون الحالي', () => {
+  const ctx = env({
+    bagStock: [{ date:'2026-01-01', type:'deposit', qty:3 }],
+    clients: [{ name:'أ', bagSource:'stock', bagPurchaseDate:'2026-02-01' }, { name:'ب', bagSource:'stock', bagPurchaseDate:'2027-02-01' }]
+  });
+  ctx.todayISO = () => '2026-12-30';
+  const bags = ctx.annualBags('2026-01-01', '2026-12-30');
+  assert.strictEqual(bags.closing, 1);
+  assert.strictEqual(bags.months[11].closing, 1);
+  assert.strictEqual(bags.odd.length, 1);
+});

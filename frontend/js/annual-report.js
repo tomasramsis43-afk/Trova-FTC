@@ -47,15 +47,21 @@ function annualBags(from, to){
     .map(c=>({ date:c.bagPurchaseDate || c.date || '', name:c.name, invoice:c.invoice }));
   const qty = rows=> rows.reduce((s,x)=>s+num(x.qty),0);
   const byDate = (a,b)=> String(a.date||'').localeCompare(String(b.date||''));
-  const moves = funding.filter(b=>inRange(b.date, from, to)).sort(byDate);
-  const delivered = issued.filter(x=>inRange(x.date, from, to)).sort(byDate);
+  // الفترة الجارية: سجل بتاريخ بعد نهايتها (تاريخ مستقبلي أو مكتوب غلط) خرج فعلاً من المخزون،
+  // فيُحسب فيها حتى يطابق الرصيد «المخزون الحالي» ويظهر تنبيه لتصحيح تاريخه.
+  const today = todayISO(), current = from<=today && today<=to;
+  const late = x=> current && String(x.date||'')>to;
+  const inPeriod = x=> inRange(x.date, from, to) || late(x);
+  const moves = funding.filter(inPeriod).sort(byDate);
+  const delivered = issued.filter(inPeriod).sort(byDate);
+  const odd = [...delivered.filter(late).map(x=>`${x.name||'متدرب'} (${x.date})`), ...moves.filter(late).map(b=>`حركة مخزون (${b.date})`)];
   const opening = qty(funding.filter(b=>(b.date||'')<from)) - issued.filter(x=>x.date<from).length;
   const added = qty(moves.filter(b=>num(b.qty)>0)), withdrawn = -qty(moves.filter(b=>num(b.qty)<0));
   const direct = clients.filter(c=>c.bagSource==='buy' && c.bagStatus==='purchased' && !c.suspended && inRange(c.bagPurchaseDate || c.date, from, to));
   let running = opening;
   const months = [];
   for(let m = Number(from.slice(5,7)); m <= Number(to.slice(5,7)); m++){
-    const same = x=> Number(String(x.date||'').slice(5,7))===m;
+    const same = x=> (late(x) ? Number(to.slice(5,7)) : Number(String(x.date||'').slice(5,7)))===m;
     const mm = moves.filter(same), add = qty(mm.filter(b=>num(b.qty)>0)), out = -qty(mm.filter(b=>num(b.qty)<0));
     const del = delivered.filter(same).length, start = running;
     running += add - out - del;
@@ -65,7 +71,7 @@ function annualBags(from, to){
     opening, added, withdrawn, delivered:delivered.length, closing: opening + added - withdrawn - delivered.length,
     spent: roundMoney(moves.reduce((s,x)=>s+num(x.qty)*num(x.unitPrice),0)),
     directCount: direct.length, directAmount: roundMoney(direct.reduce((s,c)=>s+num(c.bagPrice),0)),
-    months, moves, deliveredRows:delivered
+    months, moves, deliveredRows:delivered, odd
   };
 }
 function annualGroup(rows, keyOf, amountOf){
@@ -212,6 +218,7 @@ function annualBagsSummaryTable(a){
   return `<table><thead><tr><th>البند</th><th>${a.periodName}</th></tr></thead><tbody>
     ${row('رصيد المخزون أول الفترة (حقيبة)', b.opening)}${row('حقائب أُضيفت للمخزون', b.added)}${b.withdrawn ? row('حقائب سُحبت من المخزون', b.withdrawn) : ''}
     ${row('حقائب صُرفت للمتدربين من المخزون', b.delivered)}${row('<b>رصيد المخزون آخر الفترة</b>', `<b>${b.closing}</b>`)}
+    ${b.odd.length ? row('⚠️ منها بتاريخ بعد اليوم أو غير صحيح (صحّح التاريخ)', escapeHtml(b.odd.join('، '))) : ''}
     ${row('صافي المصروف على المخزون', fmt(b.spent))}${row('حقائب اشتُريت مباشرة للمتدربين', `${b.directCount} (${fmt(b.directAmount)})`)}
   </tbody></table>`;
 }
