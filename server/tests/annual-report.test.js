@@ -125,3 +125,32 @@ test('الفترة الجارية: حقيبة بتاريخ مستقبلي تُح
   assert.strictEqual(bags.months[11].closing, 1);
   assert.strictEqual(bags.odd.length, 1);
 });
+
+test('مدفوعات كل متدرب تتوزع على طرق الدفع بلا تكرار', () => {
+  const ctx = env({
+    clients: [{ id:'r1', clientId:'1', date:'2025-01-01', coursePrice:500 }, { id:'r2', clientId:'1', date:'2025-03-01', coursePrice:500 }],
+    vaultTx: [
+      { type:'in', clientId:'1', autoClientId:'r2', destination:'network', amount:100 },
+      { type:'in', clientId:'1', destination:'vault', amount:200 },
+      { type:'in', clientId:'1', destination:'bank', amount:50 },
+      { type:'out', clientId:'1', destination:'bank', amount:999 }
+    ]
+  });
+  const rows = vmRows(ctx);
+  assert.deepStrictEqual(rows, [{ vault:200, bank:50 }, { network:100 }]);
+});
+function vmRows(ctx){
+  return JSON.parse(require('vm').runInContext('(()=>{ const p = annualPayments(); return JSON.stringify(clients.map(c=>p.get(c)||{})); })()', ctx));
+}
+
+test('الخارج من الصناديق: كل جهة من كل صندوق، ومنها الحقائب والمسحوبات', () => {
+  const ctx = env({ vaultTx: [
+    { type:'out', date:'2025-01-02', category:'مشتريات', destination:'bank', amount:100 },
+    { type:'out', date:'2025-01-03', category:'حقائب', bagStockRef:'b', amount:300 },
+    { type:'out', date:'2025-01-04', category:'مسحوبات شركاء', amount:50 },
+    { type:'in', date:'2025-01-04', amount:999 }
+  ] });
+  const o = JSON.parse(JSON.stringify(ctx.annualOutflows('2025-01-01', '2025-12-31')));
+  assert.deepStrictEqual(o.rows.map(r=>[r.key, r.total]), [['تمويل مخزون الحقائب',300], ['مشتريات',100], ['مسحوبات شركاء',50]]);
+  assert.deepStrictEqual([o.totals.vault, o.totals.bank, o.totals.total], [350, 100, 450]);
+});
