@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const authRepo = require('../repo/auth.repo');
 const webauthnRepo = require('../repo/webauthn.repo');
 const ephemeralRepo = require('../repo/ephemeral.repo');
-const { requireAuth, signToken, verifySecondFactor } = require('../auth');
+const { requireAuth, signToken } = require('../auth');
 const { authLimiter } = require('../rate-limiters');
 const {
   generateRegistrationOptions,
@@ -34,11 +34,6 @@ async function takeChallenge(key) {
   const entry = await ephemeralRepo.take('webauthn:challenge:' + key);
   return entry && typeof entry.challenge === 'string' ? entry.challenge : null;
 }
-
-// جلسات "بانتظار الكود الثاني" بعد نجاح البصمة لحساب مفعّل عنده TOTP — بنفس النمط
-// المشترك (ephemeral_store): معرّف عشوائي 192-bit وعمر 3 دقائق، والاستهلاك مرة واحدة
-// ذرّياً عبر take() فكل محاولة إدخال كود (صحيحة أو خاطئة) تحرق pendingId.
-const PENDING_2FA_TTL_MS = 3 * 60 * 1000;
 
 // rpID (Relying Party ID) يجب أن يطابق تماماً الدومين الذي تُخدَّم منه الواجهة.
 // إصلاح أمني: لا نثق بـ Host/Origin من العميل مباشرةً. إذا حُدد PUBLIC_ORIGIN أو ALLOWED_RP_IDS
@@ -205,23 +200,6 @@ router.post('/api/auth/webauthn/login-verify', authLimiter, async (req, res) => 
       const minutesLeft = Math.ceil((new Date(user.locked_until) - new Date()) / 60000);
       return res.status(403).json({ error: `الحساب مقفل مؤقتاً بسبب محاولات دخول فاشلة متكررة، حاول بعد ${minutesLeft} دقيقة` });
     }
-    // المصادقة الثنائية: البصمة تثبت حيازة الجهاز المسجَّل، ولو الحساب مفعّل عنده TOTP نطلب
-    // الكود الثاني قبل إصدار التوكن — عبر جلسة قصيرة العمر تُستهلك في /login-2fa أسفل.
-    if (user.totp_enabled) {
-      const { totpCode, backupCode } = req.body || {};
-      const second = await verifySecondFactor(user, { totpCode, backupCode });
-      if (second.needed) {
-        const pendingId = crypto.randomBytes(24).toString('base64url');
-        await ephemeralRepo.set('webauthn:second-factor:' + pendingId, { username: user.username }, PENDING_2FA_TTL_MS);
-        return res.json({ requires2FA: true, username: user.username, pendingId });
-      }
-      if (!second.ok) {
-        authRepo.recordLogin({ username: user.username, role: user.role || 'staff', ip: loginIp, device: loginDevice, success: false })
-          .catch(() => {});
-        return res.status(401).json({ error: 'كود التحقق غير صحيح' });
-      }
-    }
-
     const token = signToken(user);
     authRepo.resetFailedLogin(user.id)
       .catch(e => console.error('تعذّر تصفير عداد المحاولات الفاشلة:', e));
@@ -237,57 +215,6 @@ router.post('/api/auth/webauthn/login-verify', authLimiter, async (req, res) => 
     });
   } catch (e) {
     console.error('تعذّر إتمام الدخول بالبصمة:', e);
-    res.status(500).json({ error: 'تعذّر إتمام الدخول' });
-  }
-});
-
-// الخطوة الثانية لدخول البصمة لحساب مفعّل عنده TOTP: يستلم pendingId القصير العمر من
-// استجابة login-verify (requires2FA) مع الكود، فيُصدر التوكن عند النجاح. pendingId يُستهلك
-// مرة واحدة (خذ-واحذف) فكل محاولة خاطئة تتطلب مسح بصمة جديد من جديد — خنق طبيعي مضاعف
-// فوق authLimiter. لا يمكن تخمين pendingId (192-bit عشوائي) ولا الوصول إليه إلا بعد نجاح
-// البصمة فعلاً، فهذا المسار لا يفتح أي باب لحامل اسم مستخدم فقط.
-router.post('/api/auth/webauthn/login-2fa', authLimiter, async (req, res) => {
-  try {
-    const { pendingId, totpCode, backupCode } = req.body || {};
-    if (!pendingId) return res.status(400).json({ error: 'بيانات ناقصة' });
-    // استهلاك ذرّي قبل أي تحقق: محاولة واحدة لكل مسح بصمة، حتى مع تزامن طلبين على نسختين.
-    const entry = await ephemeralRepo.take('webauthn:second-factor:' + pendingId);
-    if (!entry || typeof entry.username !== 'string') {
-      return res.status(401).json({ error: 'انتهت صلاحية جلسة التحقق — امسح بصمتك من جديد' });
-    }
-
-    const user = await authRepo.findByUsername(entry.username);
-    if (!user) return res.status(401).json({ error: 'الحساب غير موجود' });
-    if (user.is_active === false) return res.status(401).json({ error: 'هذا الحساب معطّل حالياً، تواصل مع المدير' });
-    if (user.locked_until && new Date(user.locked_until) > new Date()) {
-      const minutesLeft = Math.ceil((new Date(user.locked_until) - new Date()) / 60000);
-      return res.status(403).json({ error: `الحساب مقفل مؤقتاً بسبب محاولات دخول فاشلة متكررة، حاول بعد ${minutesLeft} دقيقة` });
-    }
-
-    const second = await verifySecondFactor(user, { totpCode, backupCode });
-    const loginIp = (req.ip || req.socket.remoteAddress || '').toString().split(',')[0].trim();
-    const loginDevice = (req.headers['user-agent'] || '').toString().slice(0, 300);
-    if (!second.ok) {
-      authRepo.recordLogin({ username: user.username, role: user.role || 'staff', ip: loginIp, device: loginDevice, success: false })
-        .catch(() => {});
-      return res.status(401).json({ error: 'كود التحقق غير صحيح' });
-    }
-
-    const token = signToken(user);
-    authRepo.resetFailedLogin(user.id)
-      .catch(e => console.error('تعذّر تصفير عداد المحاولات الفاشلة:', e));
-    authRepo.recordLogin({ username: user.username, role: user.role || 'staff', ip: loginIp, device: 'دخول بالبصمة + كود مصادقة ثنائي', success: true })
-      .catch(e => console.error('تعذّر تسجيل عملية الدخول فى السجل:', e));
-
-    res.json({
-      token,
-      username: user.username,
-      role: user.role || 'staff',
-      user: { username: user.username, displayName: user.display_name, role: user.role || 'staff' },
-      suspiciousAlert: [],
-    });
-  } catch (e) {
-    console.error('تعذّر التحقق من كود المصادقة بعد البصمة:', e);
     res.status(500).json({ error: 'تعذّر إتمام الدخول' });
   }
 });

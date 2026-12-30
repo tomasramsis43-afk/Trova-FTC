@@ -8,7 +8,7 @@ const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
 const authRepo = require('../repo/auth.repo');
-const { signToken, verifySecondFactor } = require('../auth');
+const { signToken } = require('../auth');
 const { authLimiter } = require('../rate-limiters');
 const { sendEmail, isConfigured } = require('../services/email');
 
@@ -79,14 +79,13 @@ router.post('/api/auth/magic-link/request', authLimiter, async (req, res) => {
 
 router.post('/api/auth/magic-link/verify', authLimiter, async (req, res) => {
   try {
-    const { username, token, totpCode, backupCode } = req.body || {};
+    const { username, token } = req.body || {};
     if (!username || !token) return res.status(400).json({ error: 'بيانات ناقصة' });
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     const record = await authRepo.findValidMagicLink(username, tokenHash);
     if (!record) return res.status(401).json({ error: 'الرابط غير صالح أو منتهي الصلاحية، اطلب رابطاً جديداً' });
     const claimed = await authRepo.claimMagicLink(record.id);
     if (!claimed) return res.status(401).json({ error: 'الرابط غير صالح أو منتهي الصلاحية، اطلب رابطاً جديداً' });
-    const releaseLink = () => authRepo.releaseMagicLink(record.id).catch(() => {});
 
     const user = await authRepo.findByUsername(username);
     if (!user) return res.status(401).json({ error: 'الحساب غير موجود' });
@@ -97,26 +96,6 @@ router.post('/api/auth/magic-link/verify', authLimiter, async (req, res) => {
       const minutesLeft = Math.ceil((new Date(user.locked_until) - new Date()) / 60000);
       return res.status(403).json({ error: `الحساب مقفل مؤقتاً بسبب محاولات دخول فاشلة متكررة، حاول بعد ${minutesLeft} دقيقة` });
     }
-    // المصادقة الثنائية: صاحب الرابط أثبت حيازة الإيميل فقط — لو الحساب مفعّل عنده TOTP
-    // فالكود الثاني مطلوب هنا كما هو مطلوب في تسجيل الدخول العادي، وإلا فالـ TOTP كان
-    // مجرد ديكور يمكن تجاوزه برسالة إيميل واحدة.
-    if (user.totp_enabled) {
-      const second = await verifySecondFactor(user, { totpCode, backupCode });
-      if (second.needed) {
-        await releaseLink();
-        return res.json({ requires2FA: true, username: user.username });
-      }
-      if (!second.ok) {
-        await releaseLink();
-        const loginIp = (req.ip || req.socket.remoteAddress || '').toString().split(',')[0].trim();
-        authRepo.recordLogin({
-          username: user.username, role: user.role || 'staff', ip: loginIp,
-          device: (req.headers['user-agent'] || '').toString().slice(0, 300), success: false,
-        }).catch(() => {});
-        return res.status(401).json({ error: 'كود التحقق غير صحيح' });
-      }
-    }
-
     const jwtToken = signToken(user);
     const loginIp = (req.ip || req.socket.remoteAddress || '').toString().split(',')[0].trim();
     const loginDevice = (req.headers['user-agent'] || '').toString().slice(0, 300);

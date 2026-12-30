@@ -7,37 +7,6 @@
 // ============================================================
 const { pool } = require('../db');
 
-/* ========================== 2FA ========================== */
-async function setTotpPendingSecret(username, secret) {
-  await pool.query('UPDATE server_users SET totp_pending_secret = $1 WHERE username = $2', [secret, username]);
-}
-async function getTotpPendingSecret(username) {
-  const r = await pool.query('SELECT totp_pending_secret FROM server_users WHERE username = $1', [username]);
-  return r.rows[0]?.totp_pending_secret || null;
-}
-async function enableTotp(username, secret, backupCodesJson) {
-  await pool.query(
-    `UPDATE server_users SET totp_secret = $1, totp_pending_secret = NULL, totp_enabled = true,
-     totp_backup_codes = $2, token_version = token_version + 1 WHERE username = $3`,
-    [secret, backupCodesJson, username]
-  );
-}
-async function getPasswordHash(username) {
-  const r = await pool.query('SELECT password_hash FROM server_users WHERE username = $1', [username]);
-  return r.rows[0]?.password_hash || null;
-}
-async function disableTotp(username) {
-  await pool.query(
-    `UPDATE server_users SET totp_secret = NULL, totp_pending_secret = NULL, totp_enabled = false,
-     totp_backup_codes = NULL WHERE username = $1`,
-    [username]
-  );
-}
-async function getTotpEnabled(username) {
-  const r = await pool.query('SELECT totp_enabled FROM server_users WHERE username = $1', [username]);
-  return !!(r.rows[0] && r.rows[0].totp_enabled);
-}
-
 /* ========================== سجل الدخول (login_history) ========================== */
 async function recordLogin(entry) {
   await pool.query(
@@ -90,7 +59,7 @@ async function suspiciousLastHour() {
 /* ========================== المستخدمون (server_users) ========================== */
 async function findByUsername(username) {
   const r = await pool.query(
-    'SELECT id, username, password_hash, role, display_name, email, token_version, is_active, failed_login_count, locked_until, totp_enabled, totp_secret, totp_backup_codes, last_login_history_seen_at FROM server_users WHERE username = $1',
+    'SELECT id, username, password_hash, role, display_name, email, token_version, is_active, failed_login_count, locked_until, last_login_history_seen_at FROM server_users WHERE username = $1',
     [username.trim()]
   );
   return r.rows[0] || null;
@@ -234,7 +203,6 @@ async function seedUpsertUser({ username, hash, displayName, role }) {
 }
 
 module.exports = {
-  setTotpPendingSecret, getTotpPendingSecret, enableTotp, getPasswordHash, disableTotp, getTotpEnabled,
   recordLogin, lastSuccessfulLogin, deviceSeen, usualCountry, loginHistory,
   suspiciousLastHour,
   findByUsername, listUsers, listReceptionUsers, createOrUpdateUser, deleteUser,

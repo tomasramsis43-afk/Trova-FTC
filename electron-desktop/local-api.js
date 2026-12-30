@@ -419,8 +419,6 @@ module.exports = function createLocalApi(opts) {
     res.status(400).json({ error: 'الدخول بالبصمة غير متاح في النسخة المحلية' }));
   router.post('/api/auth/webauthn/login-verify', (req, res) =>
     res.status(401).json({ error: 'الدخول بالبصمة غير متاح في النسخة المحلية' }));
-  router.post('/api/auth/webauthn/login-2fa', (req, res) =>
-    res.status(401).json({ error: 'الدخول بالبصمة غير متاح في النسخة المحلية' }));
 
   router.post('/api/auth/qr-login/create', (req, res) =>
     res.status(400).json({ error: 'الدخول بمسح الكود غير متاح في النسخة المحلية' }));
@@ -428,14 +426,6 @@ module.exports = function createLocalApi(opts) {
   router.get('/api/auth/qr-login/info/:id', requireAuth, (req, res) => res.status(404).json({ error: 'الجلسة غير موجودة' }));
   router.post('/api/auth/qr-login/approve/:id', requireAuth, (req, res) => res.status(404).json({ error: 'الجلسة غير موجودة' }));
   router.post('/api/auth/qr-login/reject/:id', requireAuth, (req, res) => res.status(404).json({ error: 'الجلسة غير موجودة' }));
-
-  // المصادقة الثنائية — غير متاحة محلياً
-  router.get('/api/2fa/status', requireAuth, (req, res) => res.json({ enabled: false }));
-  router.post('/api/2fa/setup', requireAuth, (req, res) =>
-    res.status(400).json({ error: 'المصادقة الثنائية غير متاحة في النسخة المحلية' }));
-  router.post('/api/2fa/verify-setup', requireAuth, (req, res) =>
-    res.status(400).json({ error: 'المصادقة الثنائية غير متاحة في النسخة المحلية' }));
-  router.post('/api/2fa/disable', requireAuth, (req, res) => res.json({ enabled: false }));
 
   // ===================== المستخدمون =====================
   router.get('/api/users', requireAuth, requireRole('admin'), (req, res) => {

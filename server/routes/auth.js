@@ -2,8 +2,7 @@ const express = require('express');
 const router = express.Router();
 const authRepo = require('../repo/auth.repo');
 const { signToken, requireAuth, requireRole, resolveUserFromToken, hashPassword, verifyPassword,
-  verifyEmergencyAdmin, signEmergencyToken, generateTotpSecret, totpOtpauthUrl, verifyTotpToken,
-  generateBackupCodes, hashBackupCodes, verifySecondFactor } = require('../auth');
+  verifyEmergencyAdmin, signEmergencyToken } = require('../auth');
 const { addClient: addSseClient, removeClient: removeSseClient, canAcceptClient: sseCanAcceptClient } = require('../sse');
 const { authLimiter, licenseLimiter } = require('../rate-limiters');
 const { validateLicenseKey } = require('../license');
@@ -31,58 +30,6 @@ async function geolocateIp(ip) {
     return null;
   }
 }
-
-// خطوة 1: توليد سر مؤقّت (pending) + رابط otpauth للـ QR — لا يُفعَّل فعلياً إلا بعد
-// تأكيد أول كود صحيح فى /verify (يمنع تفعيل غير مقصود لو المستخدم أغلق الصفحة قبل المسح).
-router.post('/api/2fa/setup', requireAuth, requireRole('admin'), async (req, res) => {
-  try {
-    const secret = generateTotpSecret();
-    await authRepo.setTotpPendingSecret(req.user.username, secret);
-    const otpauthUrl = totpOtpauthUrl(secret, req.user.username);
-    res.json({ secret, otpauthUrl });
-  } catch (e) {
-    console.error(e);
-    res.status(500).json({ error: 'تعذّر بدء إعداد المصادقة الثنائية' });
-  }
-});
-// خطوة 2: تأكيد أول كود من تطبيق المصادقة — عند النجاح ينتقل السر من pending إلى الفعلي
-// وتُولَّد 10 أكواد احتياطية تُعرض للمستخدم مرة واحدة فقط (النص الصريح لا يُخزَّن أبداً).
-router.post('/api/2fa/verify-setup', requireAuth, requireRole('admin'), authLimiter, async (req, res) => {
-  try {
-    const pending = await authRepo.getTotpPendingSecret(req.user.username);
-    if (!pending) return res.status(400).json({ error: 'ابدأ خطوة الإعداد أولاً' });
-    if (!verifyTotpToken(req.body?.totpCode, pending)) {
-      return res.status(401).json({ error: 'الكود غير صحيح، تأكد من مزامنة الوقت فى جهازك وحاول مجدداً' });
-    }
-    const backupCodes = generateBackupCodes(10);
-    const hashed = await hashBackupCodes(backupCodes);
-    await authRepo.enableTotp(req.user.username, pending, JSON.stringify(hashed));
-    res.json({ enabled: true, backupCodes }); // النص الصريح لهذه الأكواد يُعرض مرة واحدة فقط هنا
-  } catch (e) {
-    console.error(e);
-    res.status(500).json({ error: 'تعذّر تفعيل المصادقة الثنائية' });
-  }
-});
-// إلغاء التفعيل — يتطلب كلمة المرور الحالية كتأكيد إضافي (مش مجرد ضغطة زر عابرة على حساب حساس)
-router.post('/api/2fa/disable', requireAuth, requireRole('admin'), authLimiter, async (req, res) => {
-  try {
-    const passwordHash = await authRepo.getPasswordHash(req.user.username);
-    const ok = passwordHash && await verifyPassword(req.body?.password || '', passwordHash);
-    if (!ok) return res.status(401).json({ error: 'كلمة المرور غير صحيحة' });
-    await authRepo.disableTotp(req.user.username);
-    res.json({ enabled: false });
-  } catch (e) {
-    console.error(e);
-    res.status(500).json({ error: 'تعذّر إلغاء المصادقة الثنائية' });
-  }
-});
-router.get('/api/2fa/status', requireAuth, async (req, res) => {
-  try {
-    res.json({ enabled: await authRepo.getTotpEnabled(req.user.username) });
-  } catch (e) {
-    res.status(500).json({ error: 'تعذّر جلب حالة المصادقة الثنائية' });
-  }
-});
 
 /* ---------------- تسجيل الدخول ---------------- */
 router.post('/api/auth/login', authLimiter, async (req, res) => {
@@ -144,26 +91,6 @@ router.post('/api/auth/login', authLimiter, async (req, res) => {
       authRepo.recordLogin({ username: user.username, role: user.role || 'staff', ip: loginIp, device: loginDevice, success: false })
         .catch(e => console.error('تعذّر تسجيل محاولة دخول فاشلة:', e));
       return res.status(403).json({ error: 'هذا الحساب معطّل حالياً، تواصل مع المدير' });
-    }
-    // المصادقة الثنائية: كلمة المرور صحيحة والحساب مفعّل، لكن لو هذا المستخدم مفعّل عنده TOTP
-    // فلازم نتحقق من كود إضافي قبل إصدار أي توكن — بدون هذه الخطوة، كلمة المرور وحدها كانت كافية.
-    // نستخدم الدالة الموحّدة verifySecondFactor (من auth.js) التي تجرّب كود TOTP ثم تكود احتياطي
-    // باستهلاك ذرّي (SELECT ... FOR UPDATE) — نفس الدلالات الأمنية تماماً، دون تكرار المنطق هنا.
-    if (user.totp_enabled) {
-      const sfResult = await verifySecondFactor(user, req.body || {});
-      // لسه محتاجين الخطوة التانية — مش خطأ، فقط إشارة للواجهة إنها تعرض حقل الكود.
-      // لا نُصدر أي توكن هنا إطلاقاً.
-      if (sfResult.needed) {
-        return res.json({ requires2FA: true, username: user.username });
-      }
-      if (!sfResult.ok) {
-        authRepo.recordLogin({ username: user.username, role: user.role || 'staff', ip: loginIp, device: loginDevice, success: false })
-          .catch(e => console.error('تعذّر تسجيل محاولة دخول فاشلة:', e));
-        // محاولات كود التحقق الخاطئة تُحسب ضمن قفل الحساب (كانت تخضع لـ rate limit بالـ IP فقط).
-        authRepo.incrementFailedLogin(user.id)
-          .catch(e => console.error('تعذّر تحديث عداد المحاولات الفاشلة:', e));
-        return res.status(401).json({ error: 'كود التحقق غير صحيح' });
-      }
     }
     // نجلب آخر عملية دخول ناجحة سابقة لهذا المستخدم قبل تسجيل عملية الدخول الحالية في السجل
     // (يجب أن يحدث هذا الاستعلام قبل الـ INSERT أسفل، وإلا سيُرجع الدخول الحالي نفسه بدل السابق له).

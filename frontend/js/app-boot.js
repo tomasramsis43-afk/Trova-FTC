@@ -545,11 +545,10 @@ $('#server-login-form')?.addEventListener('submit', async e=>{
   const btn = e.target.querySelector('button[type="submit"]');
   const uname = $('#server-login-user').value.trim();
   const upass = $('#server-login-pass').value;
-  const totpCode = $('#server-login-2fa').value.trim();
   $('#server-login-error').style.display = 'none';
   if(btn) btn.disabled = true;
   try{
-    const loginData = await serverLogin(uname, upass, totpCode || undefined);
+    const loginData = await serverLogin(uname, upass);
     try{
       const rCheck = $('#server-login-remember');
       if(rCheck && rCheck.checked){
@@ -590,14 +589,6 @@ $('#server-login-form')?.addEventListener('submit', async e=>{
     // أُزيل لتجنب تأخيل استجابة تسجيل الدخول على الخادم — الآن يُفحص في الخلفية
     // على الخادم، ويمكن للمدير مراجعته من شاشة "سجل الدخول" في الإعدادات.
   }catch(err){
-    if(err && err.requires2FA){
-      $('#server-login-2fa-field').style.display = 'block';
-      $('#server-login-2fa').focus();
-      $('#server-login-error').textContent = 'أدخل كود المصادقة الثنائية من تطبيق المصادقة';
-      $('#server-login-error').style.display = 'block';
-      if(btn) btn.disabled = false;
-      return;
-    }
     if(err && err.networkError){
       // تعذّر الوصول للسيرفر إطلاقاً (لا إنترنت) — نجرّب التحقق من بيانات الدخول نفسها محلياً
       // مقابل التجزئة المحفوظة من آخر تسجيل دخول ناجح لهذا المستخدم بالذات على هذا الجهاز، بدل

@@ -952,7 +952,6 @@ function renderSettings(){
   renderRolePermissionsPanel();
   renderReceptionRestrictionsPanel();
   renderPruneRecordsPanel();
-  renderTfaPanel();
   loadWebauthnDevicesList();
   if(typeof window.gdriveRenderPanel === 'function') window.gdriveRenderPanel();
   if(typeof window.activityDigestRenderPanel === 'function') window.activityDigestRenderPanel();
@@ -1129,38 +1128,6 @@ document.addEventListener('click', (e)=>{
   if(rb){ const key = rb.dataset.pruneRun; const days = $(`[data-prune-days="${key}"]`).value; pruneExecute(key, days); return; }
 });
 
-/* ---------------- المصادقة الثنائية (TOTP) — إعداد/تفعيل/إلغاء من شاشة الإعدادات ---------------- */
-async function renderTfaPanel(){
-  const badge = $('#tfa-status-badge');
-  const controls = $('#tfa-controls');
-  if(!badge || !controls) return;
-  let enabled = false;
-  try{
-    const res = await serverFetch('/api/2fa/status');
-    const data = await res.json();
-    enabled = !!data.enabled;
-  }catch(e){ badge.textContent = 'تعذّر التحقق من الحالة'; return; }
-  badge.className = 'hint';
-  badge.style.color = enabled ? 'var(--success)' : '';
-  badge.textContent = enabled ? '✅ المصادقة الثنائية مفعّلة حالياً' : '⭕ المصادقة الثنائية غير مفعّلة';
-  if(enabled){
-    controls.innerHTML = `<button class="btn btn-danger btn-sm" id="btn-tfa-disable">إلغاء تفعيل المصادقة الثنائية</button>`;
-    $('#btn-tfa-disable')?.addEventListener('click', async ()=>{
-      const password = prompt('لتأكيد إلغاء المصادقة الثنائية، أدخل كلمة مرور حسابك الحالية:');
-      if(!password) return;
-      try{
-        const res = await serverFetch('/api/2fa/disable', { method:'POST', body: JSON.stringify({ password }) });
-        const data = await res.json();
-        if(!res.ok) throw new Error(data.error||'فشل الإلغاء');
-        showToast('تم إلغاء تفعيل المصادقة الثنائية');
-        renderTfaPanel();
-      }catch(e){ showToast(''+e.message); }
-    });
-  } else {
-    controls.innerHTML = `<button class="btn btn-gold btn-sm" id="btn-tfa-enable">تفعيل المصادقة الثنائية الآن</button>`;
-    $('#btn-tfa-enable')?.addEventListener('click', startTfaSetup);
-  }
-}
 /* ---------------- الدخول بالبصمة / Face ID — عرض الأجهزة المسجَّلة وتسجيل جهاز جديد ---------------- */
 async function loadWebauthnDevicesList(){
   const listEl = $('#webauthn-devices-list');
@@ -1214,43 +1181,6 @@ if($('#webauthn-devices-list')) $('#webauthn-devices-list').addEventListener('cl
     loadWebauthnDevicesList();
   }catch(e){ showToast('' + e.message); }
 });
-
-async function startTfaSetup(){
-  const controls = $('#tfa-controls');
-  try{
-    const res = await serverFetch('/api/2fa/setup', { method:'POST' });
-    const data = await res.json();
-    if(!res.ok) throw new Error(data.error||'فشل بدء الإعداد');
-    controls.innerHTML = `
-      <div style="display:flex; flex-direction:column; gap:10px; max-width:340px;">
-        <div>امسح هذا الكود بتطبيق مصادقة (Google Authenticator / Microsoft Authenticator / أي تطبيق TOTP مشابه):</div>
-        <canvas id="tfa-qr-canvas"></canvas>
-        <div class="hint hint-info">أو أدخل هذا المفتاح يدوياً فى التطبيق: <code class="mono">${escapeHtml(data.secret)}</code></div>
-        <label>أدخل الكود المكوّن من 6 أرقام الذي يظهر فى التطبيق للتأكيد:</label>
-        <input type="text" id="tfa-verify-code" inputmode="numeric" placeholder="123456" style="max-width:160px;">
-        <button class="btn btn-gold btn-sm" id="btn-tfa-confirm">تأكيد وتفعيل</button>
-      </div>`;
-    if(typeof QRious !== 'undefined'){
-      new QRious({ element: $('#tfa-qr-canvas'), value: data.otpauthUrl, size: 200, level:'M' });
-    }
-    $('#btn-tfa-confirm')?.addEventListener('click', async ()=>{
-      const totpCode = $('#tfa-verify-code').value.trim();
-      if(!totpCode){ showToast('أدخل الكود أولاً'); return; }
-      try{
-        const res2 = await serverFetch('/api/2fa/verify-setup', { method:'POST', body: JSON.stringify({ totpCode }) });
-        const data2 = await res2.json();
-        if(!res2.ok) throw new Error(data2.error||'كود غير صحيح');
-        controls.innerHTML = `
-          <div class="hint" style="font-weight:600; color:var(--success);">✅ تم تفعيل المصادقة الثنائية بنجاح</div>
-          <div style="margin-top:8px;">احتفظ بهذه الأكواد الاحتياطية فى مكان آمن — كل كود يُستخدم مرة واحدة فقط، وتظهر هنا الآن فقط ولن تظهر مرة أخرى أبداً:</div>
-          <div class="mono" style="background:var(--surface-alt); padding:10px; border-radius:8px; margin-top:6px; line-height:2;">
-            ${data2.backupCodes.map(c=>escapeHtml(c)).join(' &nbsp; ')}
-          </div>`;
-        showToast('تم تفعيل المصادقة الثنائية');
-      }catch(e){ showToast(''+e.message); }
-    });
-  }catch(e){ showToast(''+e.message); }
-}
 
 function formatDeviceInfo(ua){
   if(!ua) return '—';
@@ -1524,35 +1454,19 @@ $('#btn-save-alert-settings')?.addEventListener('click', async ()=>{
   renderSmartAlerts();
 
   });});
-$('#btn-save-monthly-wa')?.addEventListener('click', async ()=>{
-  await withBtnLoading($('#btn-save-monthly-wa'), async ()=>{
+$('#btn-save-wa-numbers')?.addEventListener('click', async ()=>{
+  await withBtnLoading($('#btn-save-wa-numbers'), async ()=>{
+  const clean = id => ($(id).value||'').split(',').map(n=> n.replace(/[^\d]/g,'')).filter(Boolean).join(', ');
   settings.monthlyReportWhatsapp = ($('#set-monthly-wa-number').value||'').replace(/[^\d]/g,'');
+  settings.monthlyPdfReportsWhatsappNumbers = clean('#wa3-numbers');
+  settings.vatPdfReportWhatsappNumbers = clean('#vat-wa-numbers');
+  $('#set-monthly-wa-number').value = settings.monthlyReportWhatsapp;
+  $('#wa3-numbers').value = settings.monthlyPdfReportsWhatsappNumbers;
+  $('#vat-wa-numbers').value = settings.vatPdfReportWhatsappNumbers;
   await saveSettings();
-  await logAudit('edit','الإعدادات', `تحديث رقم واتساب التقرير الشهري`);
-  showToast('تم حفظ رقم واتساب');
+  await logAudit('edit','الإعدادات', `تحديث أرقام واتساب التقارير`);
+  showToast('تم حفظ أرقام واتساب');
   renderSmartAlerts();
-
-  });});
-$('#btn-save-wa3-numbers')?.addEventListener('click', async ()=>{
-  await withBtnLoading($('#btn-save-wa3-numbers'), async ()=>{
-  const raw = ($('#wa3-numbers').value||'');
-  const cleaned = raw.split(',').map(s=> s.replace(/[^\d]/g,'')).filter(Boolean);
-  settings.monthlyPdfReportsWhatsappNumbers = cleaned.join(', ');
-  if($('#wa3-numbers')) $('#wa3-numbers').value = settings.monthlyPdfReportsWhatsappNumbers;
-  await saveSettings();
-  await logAudit('edit','الإعدادات', `تحديث أرقام واتساب مستلمي التقارير الشهرية (${cleaned.length} رقم)`);
-  showToast(cleaned.length ? `تم حفظ ${cleaned.length} رقم` : 'تم مسح الأرقام المحفوظة');
-
-  });});
-$('#btn-save-vat-wa-numbers')?.addEventListener('click', async ()=>{
-  await withBtnLoading($('#btn-save-vat-wa-numbers'), async ()=>{
-  const raw = ($('#vat-wa-numbers').value||'');
-  const cleaned = raw.split(',').map(s=> s.replace(/[^\d]/g,'')).filter(Boolean);
-  settings.vatPdfReportWhatsappNumbers = cleaned.join(', ');
-  if($('#vat-wa-numbers')) $('#vat-wa-numbers').value = settings.vatPdfReportWhatsappNumbers;
-  await saveSettings();
-  await logAudit('edit','الإعدادات', `تحديث أرقام واتساب مستلمي الإقرار الضريبي (${cleaned.length} رقم)`);
-  showToast(cleaned.length ? `تم حفظ ${cleaned.length} رقم` : 'تم مسح الأرقام المحفوظة');
 
   });});
 $('#btn-backup-now')?.addEventListener('click', ()=>{
@@ -1602,12 +1516,6 @@ $('#btn-restore-backup')?.addEventListener('click', ()=> $('#restore-backup-inpu
 $('#restore-backup-input')?.addEventListener('change', async e=>{
   const file = e.target.files[0];
   if(file) await restoreFullBackup(file);
-  e.target.value = '';
-});
-$('#btn-restore-bagstock')?.addEventListener('click', ()=> $('#restore-bagstock-input')?.click());
-$('#restore-bagstock-input')?.addEventListener('change', async e=>{
-  const file = e.target.files[0];
-  if(file) await restoreBagStockOnly(file);
   e.target.value = '';
 });
 $('#btn-add-user')?.addEventListener('click', async ()=>{

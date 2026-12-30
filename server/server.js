@@ -117,7 +117,7 @@ app.use(conflictLogger()); // قياس 409 فقط (لوج + عدّاد) — لا
    تسجيل دخول مسبق. نحدّد بالـ IP لأن هذين المسارين تحديداً هما هدف مباشر
    لأي محاولة تخمين آلية (كلمة مرور أو كود ترخيص) — الحدود الفعلية الآن فى rate-limiters.js */
 
-/* ---------------- المصادقة الثنائية (TOTP) — أدمن فقط حالياً ---------------- */
+/* ---------------- مسارات المصادقة ---------------- */
 app.use(authRouter);
 app.use(webauthnRouter);
 app.use(magicLinkRouter);
@@ -386,7 +386,7 @@ ensureSchema()
     cleanRejectedClientRecords();
     setInterval(cleanRejectedClientRecords, 24 * 60 * 60 * 1000); // كل 24 ساعة
 
-    // تنظيف الحالات المؤقتة المشتركة (تحديات WebAuthn/العامل الثاني/أكواد TOTP المستهلكة)
+    // تنظيف الحالات المؤقتة المشتركة (تحديات WebAuthn وجلسات QR)
     // وجلسات QR المنتهية/المستهلكة — جدولان صغيران بفهرسة expires_at، والتنظيف كل 10 دقائق.
     async function cleanEphemeralState() {
       try {

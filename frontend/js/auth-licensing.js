@@ -101,21 +101,8 @@ async function webauthnLogin(){
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ requestId, response: responsePayload }),
   });
-  let data = await verifyRes.json();
+  const data = await verifyRes.json();
   if(!verifyRes.ok) throw new Error(data.error || 'تعذّر الدخول بالبصمة');
-  // حساب محمي بمصادقة ثنائية: البصمة نجحت والخادم أعطانا جلسة انتظار قصيرة العمر (pendingId)
-  // نستكملها بإدخال الكود — محاولة واحدة لكل مسح بصمة (الخادم يستهلك الجلسة فوراً).
-  if(data.requires2FA && data.pendingId){
-    const code = await askTotpCode('تم التحقق من بصمتك — أدخل كود المصادقة الثنائية لإكمال الدخول');
-    if(!code) throw new Error('أُلغي إدخال كود المصادقة الثنائية');
-    const r2 = await fetch(API_BASE + '/api/auth/webauthn/login-2fa', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ pendingId: data.pendingId, totpCode: code, backupCode: code }),
-    });
-    const d2 = await r2.json();
-    if(!r2.ok) throw new Error(d2.error || 'كود التحقق غير صحيح — امسح بصمتك من جديد وحاول مجدداً');
-    data = d2;
-  }
   SERVER_AUTH_TOKEN = data.token;
   SERVER_AUTH_USERNAME = data.username;
   SERVER_AUTH_ROLE = normalizeRole(data.role);
@@ -125,40 +112,6 @@ async function webauthnLogin(){
     AUTH_STORE.setItem('serverAuthRole', SERVER_AUTH_ROLE);
   }catch(e){ console.error('[Auth] Failed to store session token:', e); }
   return data;
-}
-
-/* حوار إدخال كود المصادقة الثنائية (TOTP أو كود احتياطي) للتدفقات التي لا تملك حقلاً جاهزاً
-   (الدخول عبر رابط الإيميل / البصمة). يُبنى فوق نفس أصناف التنسيق القائمة (.overlay/.modal/.field)
-   فلا يحتاج أي CSS جديد، ويُرجع Promise بالنص المُدخل أو null عند الإلغاء/Escape. */
-function askTotpCode(message){
-  return new Promise(resolve => {
-    const wrap = document.createElement('div');
-    wrap.className = 'overlay show';
-    wrap.style.zIndex = '300';
-    wrap.innerHTML = `
-      <div class="modal" style="max-width:360px;">
-        <h2>كود المصادقة الثنائية</h2>
-        <p class="hint" style="margin:0 0 12px;">${message || 'أدخل كود التحقق من تطبيق المصادقة (أو أحد أكوادك الاحتياطية)'}</p>
-        <div class="field">
-          <input type="text" inputmode="numeric" autocomplete="one-time-code" id="ask-totp-input" placeholder="6 أرقام — أو كود احتياطي من 8" style="text-align:center; letter-spacing:4px; font-size:18px;">
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost btn-sm" id="ask-totp-cancel">إلغاء</button>
-          <button type="button" class="btn btn-primary btn-sm" id="ask-totp-ok">تحقق</button>
-        </div>
-      </div>`;
-    document.body.appendChild(wrap);
-    const input = wrap.querySelector('#ask-totp-input');
-    const done = value => { wrap.remove(); document.removeEventListener('keydown', onKey, true); resolve(value); };
-    const submit = () => { const v = input.value.trim(); if(v) done(v); };
-    function onKey(e){ if(e.key === 'Escape') done(null); }
-    document.addEventListener('keydown', onKey, true);
-    wrap.querySelector('#ask-totp-ok').addEventListener('click', submit);
-    wrap.querySelector('#ask-totp-cancel').addEventListener('click', () => done(null));
-    wrap.addEventListener('click', e => { if(e.target === wrap) done(null); });
-    input.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); submit(); } });
-    setTimeout(() => input.focus(), 30);
-  });
 }
 
 /* ---------------- شاشة الدخول على الخادم المركزي (منفصلة عن نظام المستخدمين الداخلي للبرنامج) ---------------- */
@@ -175,13 +128,13 @@ function showServerLoginScreen(errorMsg){
   if(errorMsg){ errEl.textContent = errorMsg; errEl.style.display = 'block'; }
   else { errEl.style.display = 'none'; }
 }
-async function serverLogin(username, password, totpCode){
+async function serverLogin(username, password){
   let res;
   try{
     res = await fetch(API_BASE + '/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(totpCode ? { username, password, totpCode } : { username, password }),
+      body: JSON.stringify({ username, password }),
     });
   }catch(e){
     // فشل اتصال فعلي بالسيرفر (لا رد إطلاقاً) — نميّزه هنا بعلامة صريحة حتى لا يُعامَل كخطأ
@@ -192,13 +145,6 @@ async function serverLogin(username, password, totpCode){
   }
   const data = await res.json();
   if(!res.ok) throw new Error(data.error || 'تعذّر تسجيل الدخول');
-  // كلمة المرور صحيحة لكن هذا الحساب مفعّل عنده مصادقة ثنائية ولسه محتاجين الكود — مش خطأ،
-  // نرجّع علامة صريحة للنموذج يعرض حقل الكود ويعيد المحاولة بدل اعتبارها فشل دخول.
-  if(data.requires2FA){
-    const need2fa = new Error('أدخل كود المصادقة الثنائية');
-    need2fa.requires2FA = true;
-    throw need2fa;
-  }
   SERVER_AUTH_TOKEN = data.token;
   /* الصلاحية (admin/staff) أصبحت تُحدَّد من استجابة الخادم نفسها (هوية المستخدم الذي سجّل دخوله فعليًا)،
      وليس من قائمة "المستخدمين" الداخلية داخل البرنامج. إن لم يُرجع الخادم دور المستخدم لأي سبب،

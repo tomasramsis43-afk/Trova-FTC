@@ -38,7 +38,7 @@ test('جاهزية التوسّع: حالة مشتركة في PostgreSQL + فه�
   const permissions = read('server', 'permissions.js');
   const envExample = read('server', '.env.example');
 
-  // جداول الحالة المؤقتة المشتركة بين النسخ (QR / WebAuthn / TOTP replay)
+  // جداول الحالة المؤقتة المشتركة بين النسخ (QR / WebAuthn)
   for (const table of ['ephemeral_store', 'qr_login_sessions']) {
     assert.ok(schema.includes(`CREATE TABLE IF NOT EXISTS ${table}`), `جدول ${table} مفقود من schema.sql`);
   }
