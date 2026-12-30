@@ -187,7 +187,7 @@ const ANNUAL_REV_COLS = [
   ['الخصم', c=>roundMoney(num(c.discount))], ['الإيراد', c=>roundMoney(centerIncome(c)), true]
 ];
 const ANNUAL_TX_COLS = [
-  ['التاريخ', t=>formatDateDisplay(t.date)||''], ['رقم الحركة', t=>String(t.seq||'')],
+  ['التاريخ', t=>formatDateDisplay(t.date)||''], ['رقم الحركة', t=>String(t.seq||'')], ['التصنيف', t=>t.category || (typeof vaultTxCategory==='function' && vaultTxCategory(t)) || 'مصروفات أخرى'],
   ['المستلم / البيان', t=>t.recipientName || t.clientName || t.manual || ''],
   ['الصندوق', t=>(CASH_BOXES.find(b=>b.dest===(t.destination||'vault'))||{}).name || 'أخرى'],
   ['ملاحظات', t=>t.notes||''], ['المبلغ', t=>roundMoney(num(t.amount))]
