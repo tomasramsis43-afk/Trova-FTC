@@ -61,7 +61,7 @@ function annualOutflowsTable(a){
   const o = a.outflows;
   if(!o.rows.length) return '<table><tbody><tr><td>لا توجد مبالغ خارجة في هذه الفترة</td></tr></tbody></table>';
   const cells = r=> o.cols.map(b=>`<td class="mono">${fmt(r[b.dest]||0)}</td>`).join('') + `<td class="mono"><b>${fmt(r.total)}</b></td>`;
-  return `<table><thead><tr><th>راح فين</th><th>العدد</th>${o.cols.map(b=>`<th>${escapeHtml(b.name)}</th>`).join('')}<th>الإجمالي</th></tr></thead><tbody>
+  return `<table><thead><tr><th>البند</th><th>العدد</th>${o.cols.map(b=>`<th>${escapeHtml(b.name)}</th>`).join('')}<th>الإجمالي</th></tr></thead><tbody>
     ${o.rows.map(r=>`<tr><td>${escapeHtml(r.key)}</td><td class="mono">${r.count}</td>${cells(r)}</tr>`).join('')}
     <tr style="font-weight:800;"><td>الإجمالي</td><td class="mono">${o.rows.reduce((s,r)=>s+r.count,0)}</td>${cells(o.totals)}</tr>
   </tbody></table>`;
@@ -279,7 +279,7 @@ function annualBagsSummaryTable(a){
   return `<table><thead><tr><th>البند</th><th>${a.periodName}</th></tr></thead><tbody>
     ${row('رصيد المخزون أول الفترة (حقيبة)', b.opening)}${row('حقائب أُضيفت للمخزون', b.added)}${b.withdrawn ? row('حقائب سُحبت من المخزون', b.withdrawn) : ''}
     ${row('حقائب صُرفت للمتدربين من المخزون', b.delivered)}${row('<b>رصيد المخزون آخر الفترة</b>', `<b>${b.closing}</b>`)}
-    ${b.odd.length ? row('⚠️ منها بتاريخ بعد اليوم أو غير صحيح (صحّح التاريخ)', escapeHtml(b.odd.join('، '))) : ''}
+    ${b.odd.length ? row('⚠️ حقائب بتاريخ لاحق لليوم أو غير صحيح (يُرجى تصحيحه)', escapeHtml(b.odd.join('، '))) : ''}
     ${row('صافي المصروف على المخزون', fmt(b.spent))}${row('حقائب اشتُريت مباشرة للمتدربين', `${b.directCount} (${fmt(b.directAmount)})`)}
   </tbody></table>`;
 }
@@ -364,7 +364,7 @@ function renderAnnualReport(){
     ${annualBestText(a) ? `<div class="hint" style="margin:8px 0;">${annualBestText(a)}</div>` : ''}
     ${scroll(annualMonthsTable(a))}`}
     ${head('المقبوضات حسب الحساب (بتاريخ دخول الفلوس)')}${scroll(annualAccountsTable(a))}
-    ${head('الخارج من الصناديق: راح فين')}${scroll(annualOutflowsTable(a))}
+    ${head('المدفوعات من الصناديق حسب البند')}${scroll(annualOutflowsTable(a))}
     ${head('تقرير الحقائب')}${scroll(annualBagsSummaryTable(a))}${a.month ? '' : scroll(annualBagsMonthsTable(a))}
     ${head('تفاصيل الإيرادات')}${details('rev') || '<div class="hint">لا توجد إيرادات في هذه الفترة</div>'}${annualPayTotalsTable(a)}
     ${head('تفاصيل المصروفات')}${details('exp') || '<div class="hint">لا توجد مصروفات في هذه الفترة</div>'}
@@ -393,7 +393,7 @@ function annualReportBodyHtml(a, withDetails){
   return `${h('ملخص الفترة')}${annualSummaryTable(a)}
     ${a.month ? '' : `${h('الإيرادات والمصروفات بالشهر')}${annualChartSvg(a)}<div style="font-size:12px; margin:6px 0;">${annualBestText(a)}</div>${annualMonthsTable(a)}`}
     ${h('المقبوضات حسب الحساب (بتاريخ دخول الفلوس)')}${annualAccountsTable(a)}
-    ${h('الخارج من الصناديق: راح فين')}${annualOutflowsTable(a)}
+    ${h('المدفوعات من الصناديق حسب البند')}${annualOutflowsTable(a)}
     ${h('تقرير الحقائب')}${annualBagsSummaryTable(a)}${annualBagsMonthsTable(a)}
     ${h('الإيرادات حسب نوع الدورة')}${annualGroupsTable(of('rev'), 'نوع الدورة', a.cur.rev, 'صافي الإيرادات')}
     ${h('المصروفات حسب التصنيف')}${annualGroupsTable(of('exp'), 'التصنيف', a.cur.exp, 'إجمالي المصروفات')}
@@ -441,8 +441,8 @@ function annualExcelSheets(a){
     ]],
     ['بالشهر', [...a.months, { label:'الإجمالي', ...a.cur }].map(m=>({ 'الشهر':m.label, 'الإيرادات':m.rev, 'المصروفات':m.exp, 'الصافي':m.net }))],
     ['المقبوضات حسب الحساب', [...(a.month ? [] : a.accounts.months.map(m=>accRow(m.label, m))), accRow('الإجمالي', a.accounts.totals)]],
-    ['الخارج من الصناديق', a.outflows.rows.length ? [...a.outflows.rows, { ...a.outflows.totals, key:'الإجمالي', count:a.outflows.rows.reduce((s,r)=>s+r.count,0) }]
-      .map(r=>({ 'راح فين':r.key, 'العدد':r.count, ...Object.fromEntries(a.outflows.cols.map(x=>[x.name, r[x.dest]||0])), 'الإجمالي':r.total })) : []],
+    ['المدفوعات من الصناديق', a.outflows.rows.length ? [...a.outflows.rows, { ...a.outflows.totals, key:'الإجمالي', count:a.outflows.rows.reduce((s,r)=>s+r.count,0) }]
+      .map(r=>({ 'البند':r.key, 'العدد':r.count, ...Object.fromEntries(a.outflows.cols.map(x=>[x.name, r[x.dest]||0])), 'الإجمالي':r.total })) : []],
     ['ملخص الحقائب', [
       cell('رصيد أول الفترة', b.opening), cell('أُضيف للمخزون', b.added), cell('سُحب من المخزون', b.withdrawn), cell('صُرف للمتدربين', b.delivered),
       cell('رصيد آخر الفترة', b.closing), cell('صافي المصروف على المخزون', b.spent), cell('شراء مباشر (عدد)', b.directCount), cell('شراء مباشر (مبلغ)', b.directAmount)
