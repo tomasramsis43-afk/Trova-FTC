@@ -70,7 +70,7 @@ function annualBags(from, to){
   const pending = b=> typeof isBagStockRecordPending==='function' && isBagStockRecordPending(b);
   const funding = bagStock.filter(b=>b.type!=='issue' && !pending(b));
   const issued = clients.filter(c=>c.bagSource==='stock' && !c.suspended)
-    .map(c=>({ date:c.bagPurchaseDate || c.date || '', name:c.name, clientId:c.clientId, invoice:c.bagInvoice }));
+    .map(c=>({ date:c.bagPurchaseDate || c.date || '', name:c.name, clientId:c.clientId, invoice:c.bagInvoice, courseInvoice:c.invoice }));
   const qty = rows=> rows.reduce((s,x)=>s+num(x.qty),0);
   const byDate = (a,b)=> String(a.date||'').localeCompare(String(b.date||''));
   // الفترة الجارية: سجل بتاريخ بعد نهايتها (تاريخ مستقبلي أو مكتوب غلط) خرج فعلاً من المخزون،
@@ -293,7 +293,7 @@ const ANNUAL_BAG_MOVE_COLS = [
   ['التاريخ', b=>formatDateDisplay(b.date)||''], ['النوع', b=>b.type==='withdraw'?'سحب':(b.type==='deposit'?'إيداع':'إضافة يدوية')],
   ['عدد الحقائب', b=>String(num(b.qty))], ['ملاحظات', b=>b.notes||''], ['المبلغ', b=>roundMoney(num(b.qty)*num(b.unitPrice))]
 ];
-const ANNUAL_BAG_ISSUE_COLS = [['التاريخ', x=>formatDateDisplay(x.date)||''], ['المتدرب', x=>x.name||''], ['رقم الإقامة', x=>String(x.clientId||'')], ['رقم فاتورة الحقيبة', x=>String(x.invoice||'')]];
+const ANNUAL_BAG_ISSUE_COLS = [['التاريخ', x=>formatDateDisplay(x.date)||''], ['المتدرب', x=>x.name||''], ['رقم الإقامة', x=>String(x.clientId||'')], ['رقم فاتورة الحقيبة', x=>String(x.invoice||'')], ['رقم فاتورة الدورة', x=>String(x.courseInvoice||'')]];
 /* أعمدة شهرية بألوان ثابتة حتى تصلح للشاشة والطباعة معاً، والشهور من اليمين لليسار */
 function annualChartSvg(a){
   if(!a.months.some(m=>m.rev || m.exp)) return '';
