@@ -154,3 +154,15 @@ test('الخارج من الصناديق: كل جهة من كل صندوق، و�
   assert.deepStrictEqual(o.rows.map(r=>[r.key, r.total]), [['تمويل مخزون الحقائب',300], ['مشتريات',100], ['مسحوبات شركاء',50]]);
   assert.deepStrictEqual([o.totals.vault, o.totals.bank, o.totals.total], [350, 100, 450]);
 });
+
+test('تفاصيل الإيرادات: رقم الإقامة ورقم فاتورة الحقيبة بدل فاتورة الدورة', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../../frontend/js/annual-report.js'), 'utf8');
+  const cols = src.slice(src.indexOf('const ANNUAL_REV_COLS'), src.indexOf('const ANNUAL_TX_COLS'));
+  assert.ok(cols.includes('رقم الإقامة') && cols.includes('c.bagInvoice'));
+  assert.ok(!cols.includes('c.invoice'));
+});
+
+test('الوضع المالي يعرض حركة الفترة وحدها بجانب الرصيد المتراكم', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../../frontend/js/annual-report.js'), 'utf8');
+  assert.ok(src.includes('net:roundMoney(end - balanceOfAsOf(b.dest, addDaysISO(r.from, -1)))'));
+});

@@ -70,7 +70,7 @@ function annualBags(from, to){
   const pending = b=> typeof isBagStockRecordPending==='function' && isBagStockRecordPending(b);
   const funding = bagStock.filter(b=>b.type!=='issue' && !pending(b));
   const issued = clients.filter(c=>c.bagSource==='stock' && !c.suspended)
-    .map(c=>({ date:c.bagPurchaseDate || c.date || '', name:c.name, invoice:c.invoice }));
+    .map(c=>({ date:c.bagPurchaseDate || c.date || '', name:c.name, clientId:c.clientId, invoice:c.bagInvoice }));
   const qty = rows=> rows.reduce((s,x)=>s+num(x.qty),0);
   const byDate = (a,b)=> String(a.date||'').localeCompare(String(b.date||''));
   // الفترة الجارية: سجل بتاريخ بعد نهايتها (تاريخ مستقبلي أو مكتوب غلط) خرج فعلاً من المخزون،
@@ -171,7 +171,11 @@ function buildAnnualReport(year, today, month){
     collected: roundMoney(cf.opIn - cf.opReturns),
     drawings: roundMoney(drawingsTotal(r.from, r.to)),
     assets: roundMoney(fixedAssetPurchasesTotal(r.from, r.to)),
-    boxes: CASH_BOXES.map(b=>({ name:b.name, amount:roundMoney(balanceOfAsOf(b.dest, r.to)) })),
+    boxes: CASH_BOXES.map(b=>{
+      const end = balanceOfAsOf(b.dest, r.to);
+      // net: حركة الفترة المختارة وحدها، amount: الرصيد المتراكم من كل السنين
+      return { name:b.name, amount:roundMoney(end), net:roundMoney(end - balanceOfAsOf(b.dest, addDaysISO(r.from, -1))) };
+    }),
     receivables: roundMoney(receivablesAsOf(r.to))
   };
 }
@@ -179,7 +183,7 @@ function buildAnnualReport(year, today, month){
 /* ---------------- أعمدة التفاصيل (مشتركة بين الشاشة والطباعة وExcel) ---------------- */
 const ANNUAL_REV_COLS = [
   ['التاريخ', c=>formatDateDisplay(c.date)||''], ['المتدرب', c=>c.name||''],
-  ['رقم الفاتورة', c=>c.invoice||''], ['سعر الدورة', c=>roundMoney(num(c.coursePrice))],
+  ['رقم الإقامة', c=>String(c.clientId||'')], ['رقم فاتورة الحقيبة', c=>String(c.bagInvoice||'')], ['سعر الدورة', c=>roundMoney(num(c.coursePrice))],
   ['الخصم', c=>roundMoney(num(c.discount))], ['الإيراد', c=>roundMoney(centerIncome(c)), true]
 ];
 const ANNUAL_TX_COLS = [
@@ -251,10 +255,10 @@ function annualGroupsTable(sections, headLabel, total, totalLabel){
     <tr style="font-weight:800;"><td colspan="2">${totalLabel}</td><td class="mono">${fmt(total)}</td><td></td></tr></tbody></table>`;
 }
 function annualPositionTable(a){
-  const tr = (k,v)=>`<tr><td>${k}</td><td class="mono">${fmt(v)}</td></tr>`;
-  return `<table><thead><tr><th>البند</th><th>المبلغ</th></tr></thead><tbody>
+  const tr = (k,v)=>`<tr><td>${k}</td><td class="mono">${fmt(v)}</td><td class="mono">—</td></tr>`;
+  return `<table><thead><tr><th>البند</th><th>${escapeHtml(a.periodName)} فقط</th><th>المتراكم من كل السنين</th></tr></thead><tbody>
     ${tr('المحصّل فعلياً من العملاء خلال الفترة (يشمل مبالغ الحقائب)', a.collected)}
-    ${a.boxes.map(b=>tr('رصيد '+escapeHtml(b.name), b.amount)).join('')}
+    ${a.boxes.map(b=>`<tr><td>رصيد ${escapeHtml(b.name)}</td><td class="mono">${fmt(b.net)}</td><td class="mono">${fmt(b.amount)}</td></tr>`).join('')}
     ${tr('ديون العملاء', a.receivables)}${tr('مسحوبات الشركاء خلال الفترة', a.drawings)}${tr('شراء أصول ثابتة خلال الفترة', a.assets)}
   </tbody></table>`;
 }
@@ -289,7 +293,7 @@ const ANNUAL_BAG_MOVE_COLS = [
   ['التاريخ', b=>formatDateDisplay(b.date)||''], ['النوع', b=>b.type==='withdraw'?'سحب':(b.type==='deposit'?'إيداع':'إضافة يدوية')],
   ['عدد الحقائب', b=>String(num(b.qty))], ['ملاحظات', b=>b.notes||''], ['المبلغ', b=>roundMoney(num(b.qty)*num(b.unitPrice))]
 ];
-const ANNUAL_BAG_ISSUE_COLS = [['التاريخ', x=>formatDateDisplay(x.date)||''], ['المتدرب', x=>x.name||''], ['رقم الفاتورة', x=>x.invoice||'']];
+const ANNUAL_BAG_ISSUE_COLS = [['التاريخ', x=>formatDateDisplay(x.date)||''], ['المتدرب', x=>x.name||''], ['رقم الإقامة', x=>String(x.clientId||'')], ['رقم فاتورة الحقيبة', x=>String(x.invoice||'')]];
 /* أعمدة شهرية بألوان ثابتة حتى تصلح للشاشة والطباعة معاً، والشهور من اليمين لليسار */
 function annualChartSvg(a){
   if(!a.months.some(m=>m.rev || m.exp)) return '';
@@ -432,7 +436,7 @@ function annualExcelSheets(a){
       cell('الفترة', annualPeriodText(a)), cell('صافي الإيرادات', a.cur.rev), cell('المصروفات', a.cur.exp),
       cell('صافي الربح / (الخسارة)', a.cur.net), cell('هامش الربح %', a.margin===null ? '' : roundMoney(a.margin)),
       cell('المحصّل فعلياً من العملاء (يشمل الحقائب)', a.collected),
-      ...a.boxes.map(b=>cell('رصيد '+b.name, b.amount)), cell('ديون العملاء', a.receivables),
+      ...a.boxes.flatMap(b=>[cell('رصيد '+b.name+' — الفترة فقط', b.net), cell('رصيد '+b.name+' — المتراكم من كل السنين', b.amount)]), cell('ديون العملاء', a.receivables),
       cell('مسحوبات الشركاء', a.drawings), cell('شراء أصول ثابتة', a.assets)
     ]],
     ['بالشهر', [...a.months, { label:'الإجمالي', ...a.cur }].map(m=>({ 'الشهر':m.label, 'الإيرادات':m.rev, 'المصروفات':m.exp, 'الصافي':m.net }))],

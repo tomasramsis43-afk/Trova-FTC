@@ -652,6 +652,13 @@ function balanceOf(dest){
   _balanceCache[dest]=v; _balanceCacheVersion=vaultTxVersion;
   return v;
 }
+/* صافي الحساب في السنة/السنين المختارة من أعلى الشاشة فقط (الرصيد الكلي يجمع كل السنين) */
+function selectedYearsNetLine(dest){
+  const b = yearFilterBounds();
+  if(!b) return '';
+  const net = balanceOfAsOf(dest, `${b.last}-12-31`) - balanceOfAsOf(dest, `${Number(b.first)-1}-12-31`);
+  return `<br><b>${escapeHtml(yearFilterLabel())} فقط: ${fmt(net)}</b>`;
+}
 /* بطاقة ملخص الحركات غير المعتادة إحصائياً ضمن النتائج المفلترة حالياً */
 function renderAnomalyCard(filteredRows){
   const anomalyIds = vaultAnomalyIds();
@@ -1029,10 +1036,10 @@ function renderVault(){
     .reduce((s,t)=> s + (t.type==='in' ? (vaultTxCountsTowardBalance(t) ? num(t.amount) : 0) : -num(t.amount)), 0);
 
   $('#vault-cards').innerHTML = `
-    <div class="card"><div class="k">الخزنة (كاش) — حسب الفلتر الحالي</div><div class="v ${netOfDestFiltered('vault')<0?'red':''}">${fmt(netOfDestFiltered('vault'))}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">الرصيد الفعلي الكلي (بدون فلتر): ${fmt(balanceOf('vault'))}</div></div>
-    <div class="card"><div class="k">البنك — حسب الفلتر الحالي</div><div class="v ${netOfDestFiltered('bank')<0?'red':'teal'}">${fmt(netOfDestFiltered('bank'))}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">الرصيد الفعلي الكلي (بدون فلتر): ${fmt(balanceOf('bank'))}</div></div>
-    <div class="card"><div class="k">شبكة المركز — حسب الفلتر الحالي</div><div class="v ${netOfDestFiltered('network')<0?'red':'gold'}">${fmt(netOfDestFiltered('network'))}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">الرصيد الفعلي الكلي (بدون فلتر): ${fmt(balanceOf('network'))}</div></div>
-    <div class="card"><div class="k">شبكة المستوصف — حسب الفلتر الحالي</div><div class="v ${netOfDestFiltered('network2')<0?'red':'gold'}">${fmt(netOfDestFiltered('network2'))}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">الرصيد الفعلي الكلي (بدون فلتر): ${fmt(balanceOf('network2'))}</div></div>
+    <div class="card"><div class="k">الخزنة (كاش) — حسب الفلتر الحالي</div><div class="v ${netOfDestFiltered('vault')<0?'red':''}">${fmt(netOfDestFiltered('vault'))}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">الرصيد الفعلي الكلي (كل السنين): ${fmt(balanceOf('vault'))}${selectedYearsNetLine('vault')}</div></div>
+    <div class="card"><div class="k">البنك — حسب الفلتر الحالي</div><div class="v ${netOfDestFiltered('bank')<0?'red':'teal'}">${fmt(netOfDestFiltered('bank'))}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">الرصيد الفعلي الكلي (كل السنين): ${fmt(balanceOf('bank'))}${selectedYearsNetLine('bank')}</div></div>
+    <div class="card"><div class="k">شبكة المركز — حسب الفلتر الحالي</div><div class="v ${netOfDestFiltered('network')<0?'red':'gold'}">${fmt(netOfDestFiltered('network'))}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">الرصيد الفعلي الكلي (كل السنين): ${fmt(balanceOf('network'))}${selectedYearsNetLine('network')}</div></div>
+    <div class="card"><div class="k">شبكة المستوصف — حسب الفلتر الحالي</div><div class="v ${netOfDestFiltered('network2')<0?'red':'gold'}">${fmt(netOfDestFiltered('network2'))}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">الرصيد الفعلي الكلي (كل السنين): ${fmt(balanceOf('network2'))}${selectedYearsNetLine('network2')}</div></div>
     <div class="card"><div class="k">صافي الفترة المحددة (كل الحسابات المفلترة)</div><div class="v">${fmt(periodIn-periodOut)}</div></div>
     ${renderAnomalyCard(rows)}
   `;
